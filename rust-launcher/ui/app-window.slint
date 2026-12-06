@@ -89,7 +89,7 @@ export component AppWindow inherits Window {
                 if (root.instances.length > 0): ListView {
                     for instance[i] in root.instances: Rectangle {
                         height: 78px;
-                        background: i % 2 == 0 ? #f8f9fb : #ffffff;
+                        background: Math.mod(i, 2) == 0 ? #f8f9fb : #ffffff;
                         HorizontalLayout {
                             padding-left: 18px; padding-right: 18px; spacing: 14px; alignment: center;
                             Rectangle {
