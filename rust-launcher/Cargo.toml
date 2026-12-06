@@ -39,6 +39,12 @@ slint-build = "1.19.0"
 
 [profile.dev]
 incremental = true
+# Avoid MSVC D8050 in native dependencies such as ring on affected VS builds.
+debug = 0
+
+[profile.test]
+# Tests do not need C/C++ debug records; disabling them also reduces build time.
+debug = 0
 
 [profile.release]
 codegen-units = 1
