@@ -4,11 +4,15 @@ use anyhow::Result;
 use slint::{ModelRc, VecModel};
 use std::path::Path;
 use std::rc::Rc;
+use std::sync::{Arc, Mutex};
 use zeroize::Zeroizing;
 
+mod authlib;
 mod ely_auth;
+mod launch;
 mod prism_data;
 mod prism_paths;
+mod secret_store;
 
 slint::include_modules!();
 
@@ -18,6 +22,7 @@ fn main() -> Result<()> {
     let state = prism_data::load_fast(&root)?;
     let ely_accounts = ely_auth::load_sessions(&root).unwrap_or_default();
     let active_ely_account = ely_auth::load_active_session(&root).unwrap_or_default();
+    let active_session = Arc::new(Mutex::new(active_ely_account.clone()));
 
     let ui = AppWindow::new()?;
     ui.set_launcher_root(root.display().to_string().into());
@@ -54,15 +59,39 @@ fn main() -> Result<()> {
     let state = Rc::new(state);
     {
         let state = Rc::clone(&state);
+        let root = root.clone();
+        let active_session = Arc::clone(&active_session);
         let weak = ui.as_weak();
         ui.on_launch_requested(move |index| {
-            if let Some(instance) = state.instances.get(index as usize)
-                && let Some(ui) = weak.upgrade()
-            {
-                ui.set_status_text(
-                    format!("Launch support is not implemented yet: {}", instance.name).into(),
-                );
+            let Some(instance) = state.instances.get(index as usize).cloned() else {
+                return;
+            };
+            let session = active_session.lock().ok().and_then(|guard| guard.clone());
+            let Some(session) = session else {
+                if let Some(ui) = weak.upgrade() {
+                    ui.set_status_text("Sign in with Ely.by before launching".into());
+                    ui.set_login_visible(true);
+                }
+                return;
+            };
+
+            if let Some(ui) = weak.upgrade() {
+                ui.set_status_text(format!("Starting {}…", instance.name).into());
             }
+
+            let request = launch::LaunchRequest { root: root.clone(), instance, session };
+            let weak = weak.clone();
+            std::thread::spawn(move || {
+                let result = launch::launch(request);
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(ui) = weak.upgrade() {
+                        match result {
+                            Ok(pid) => ui.set_status_text(format!("Minecraft started (pid {pid})").into()),
+                            Err(error) => ui.set_status_text(format!("Launch failed: {error:#}").into()),
+                        }
+                    }
+                });
+            });
         });
     }
 
@@ -100,6 +129,7 @@ fn main() -> Result<()> {
 
     {
         let root = root.clone();
+        let active_session = Arc::clone(&active_session);
         let weak = ui.as_weak();
         ui.on_ely_login_requested(move |username, password, totp| {
             let username = username.to_string();
@@ -113,8 +143,14 @@ fn main() -> Result<()> {
 
             let root = root.clone();
             let weak = weak.clone();
+            let active_session = Arc::clone(&active_session);
             std::thread::spawn(move || {
                 let result = ely_auth::authenticate(&root, &username, &password, &totp);
+                if let Ok(session) = &result
+                    && let Ok(mut slot) = active_session.lock()
+                {
+                    *slot = Some(session.clone());
+                }
                 let _ = slint::invoke_from_event_loop(move || {
                     if let Some(ui) = weak.upgrade() {
                         ui.set_login_busy(false);

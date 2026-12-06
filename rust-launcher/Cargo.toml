@@ -9,12 +9,16 @@ license = "GPL-3.0-only"
 [dependencies]
 anyhow = "1.0"
 dirs = "6.0"
+keyring = { version = "3.6", features = ["apple-native", "windows-native", "sync-secret-service"] }
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
+sha2 = "0.10"
 slint = "1.19.0"
 uuid = { version = "1.11", features = ["v4"] }
+walkdir = "2.5"
 zeroize = "1.8"
+zip = { version = "2.2", default-features = false, features = ["deflate"] }
 
 [build-dependencies]
 slint-build = "1.19.0"

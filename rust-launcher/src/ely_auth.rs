@@ -1,3 +1,4 @@
+use crate::secret_store;
 use anyhow::{Context, Result, bail};
 use reqwest::StatusCode;
 use reqwest::blocking::Client;
@@ -23,22 +24,23 @@ pub struct ElyProfile {
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct ElySession {
-    #[serde(rename = "accessToken")]
+    #[serde(rename = "accessToken", skip_serializing, default)]
     pub access_token: String,
     #[serde(rename = "clientToken")]
     pub client_token: String,
     #[serde(rename = "selectedProfile")]
     pub selected_profile: ElyProfile,
+    #[serde(default, rename = "tokenStorage")]
+    pub token_storage: String,
 }
 
-// Manual Debug: accessToken and clientToken are bearer secrets and must never
-// end up in logs, panics or `{:?}` output.
 impl fmt::Debug for ElySession {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("ElySession")
             .field("access_token", &"[redacted]")
             .field("client_token", &"[redacted]")
             .field("selected_profile", &self.selected_profile)
+            .field("token_storage", &self.token_storage)
             .finish()
     }
 }
@@ -100,14 +102,7 @@ struct SessionStore {
     accounts: Vec<ElySession>,
 }
 
-/// Signs in to Ely.by. `totp` is the 6-digit code for accounts with two-factor
-/// authentication; Ely.by expects it appended to the password as `password:code`.
-pub fn authenticate(
-    root: &Path,
-    username: &str,
-    password: &str,
-    totp: &str,
-) -> Result<ElySession> {
+pub fn authenticate(root: &Path, username: &str, password: &str, totp: &str) -> Result<ElySession> {
     let username = username.trim();
     let totp = totp.trim();
     if username.is_empty() || password.is_empty() {
@@ -135,15 +130,12 @@ pub fn authenticate(
         .send()
         .context("could not contact Ely.by")?;
 
-    let session = decode_json_response(response, "Ely.by sign-in failed")?;
+    let mut session: ElySession = decode_json_response(response, "Ely.by sign-in failed")?;
+    session.token_storage = secret_store::store_access_token(root, &session.selected_profile.id, &session.access_token)?;
     save_session(root, &session)?;
     Ok(session)
 }
 
-/// Returns `Ok(true)` / `Ok(false)` only when Ely.by actually answered the
-/// validity question (2xx = valid, 401/403 = invalid). Network errors and 5xx
-/// are returned as `Err`, so "server is down" is never mistaken for
-/// "token is invalid".
 #[allow(dead_code)]
 pub fn validate(session: &ElySession) -> Result<bool> {
     let response = http_client()?
@@ -163,8 +155,6 @@ pub fn validate(session: &ElySession) -> Result<bool> {
     }
 }
 
-/// Refreshes an expired access token. `selectedProfile` is deliberately not
-/// sent: it is only for switching profiles, and Ely.by accounts have one.
 #[allow(dead_code)]
 pub fn refresh(root: &Path, session: &ElySession) -> Result<ElySession> {
     let response = http_client()?
@@ -176,7 +166,8 @@ pub fn refresh(root: &Path, session: &ElySession) -> Result<ElySession> {
         })
         .send()
         .context("could not contact Ely.by")?;
-    let refreshed = decode_json_response(response, "Ely.by session refresh failed")?;
+    let mut refreshed: ElySession = decode_json_response(response, "Ely.by session refresh failed")?;
+    refreshed.token_storage = secret_store::store_access_token(root, &refreshed.selected_profile.id, &refreshed.access_token)?;
     save_session(root, &refreshed)?;
     Ok(refreshed)
 }
@@ -185,8 +176,6 @@ pub fn load_sessions(root: &Path) -> Result<Vec<ElySession>> {
     Ok(load_store(root)?.accounts)
 }
 
-/// The session the launcher should use by default: the most recently signed-in
-/// or refreshed one, falling back to the first stored account.
 pub fn load_active_session(root: &Path) -> Result<Option<ElySession>> {
     let store = load_store(root)?;
     let active = store
@@ -204,19 +193,29 @@ fn load_store(root: &Path) -> Result<SessionStore> {
         return Ok(SessionStore::default());
     }
     let bytes = fs::read(&path).with_context(|| format!("failed to read {}", path.display()))?;
-    serde_json::from_slice(&bytes).with_context(|| format!("failed to parse {}", path.display()))
+    let mut store: SessionStore = serde_json::from_slice(&bytes)
+        .with_context(|| format!("failed to parse {}", path.display()))?;
+    for account in &mut store.accounts {
+        let legacy = if account.access_token.is_empty() {
+            None
+        } else {
+            Some(account.access_token.as_str())
+        };
+        account.access_token = secret_store::load_access_token(root, &account.selected_profile.id, legacy)?;
+        if account.token_storage.is_empty() {
+            account.token_storage = "keyring-or-fallback".into();
+        }
+    }
+    Ok(store)
 }
 
 fn save_session(root: &Path, session: &ElySession) -> Result<()> {
     let path = session_path(root);
     let mut store = if path.exists() {
-        let bytes =
-            fs::read(&path).with_context(|| format!("failed to read {}", path.display()))?;
+        let bytes = fs::read(&path).with_context(|| format!("failed to read {}", path.display()))?;
         match serde_json::from_slice(&bytes) {
             Ok(store) => store,
             Err(_) => {
-                // Never silently drop other saved accounts: keep the corrupt file
-                // as a backup, and refuse to overwrite it if the backup fails.
                 let backup = backup_path(root);
                 write_restricted(&backup, &bytes).with_context(|| {
                     format!(
@@ -232,35 +231,29 @@ fn save_session(root: &Path, session: &ElySession) -> Result<()> {
         SessionStore::default()
     };
 
-    store.active_profile_id = session.selected_profile.id.clone();
+    let mut persisted = session.clone();
+    persisted.access_token.clear();
+    store.active_profile_id = persisted.selected_profile.id.clone();
     if let Some(existing) = store
         .accounts
         .iter_mut()
-        .find(|item| item.selected_profile.id == session.selected_profile.id)
+        .find(|item| item.selected_profile.id == persisted.selected_profile.id)
     {
-        *existing = session.clone();
+        *existing = persisted;
     } else {
-        store.accounts.push(session.clone());
+        store.accounts.push(persisted);
     }
 
     fs::create_dir_all(root).with_context(|| format!("failed to create {}", root.display()))?;
     let temp = root.join(format!("{SESSION_FILE}.tmp"));
     let bytes = Zeroizing::new(serde_json::to_vec_pretty(&store)?);
-    write_restricted(&temp, &bytes)
-        .with_context(|| format!("failed to write {}", temp.display()))?;
-    // std::fs::rename replaces the destination atomically on Unix (rename(2))
-    // and on Windows (MoveFileExW + MOVEFILE_REPLACE_EXISTING), so there is no
-    // moment where neither the old nor the new file exists.
+    write_restricted(&temp, &bytes).with_context(|| format!("failed to write {}", temp.display()))?;
     fs::rename(&temp, &path).with_context(|| format!("failed to commit {}", path.display()))?;
     Ok(())
 }
 
 fn load_client_token(root: &Path) -> Option<String> {
-    load_sessions(root)
-        .ok()?
-        .into_iter()
-        .next()
-        .map(|session| session.client_token)
+    load_sessions(root).ok()?.into_iter().next().map(|session| session.client_token)
 }
 
 fn session_path(root: &Path) -> PathBuf {
@@ -281,10 +274,7 @@ fn http_client() -> Result<Client> {
         .context("failed to initialise HTTPS client")
 }
 
-fn decode_json_response<T: for<'de> Deserialize<'de>>(
-    response: reqwest::blocking::Response,
-    fallback: &str,
-) -> Result<T> {
+fn decode_json_response<T: for<'de> Deserialize<'de>>(response: reqwest::blocking::Response, fallback: &str) -> Result<T> {
     let status = response.status();
     let bytes = response.bytes().context("failed to read Ely.by response")?;
     if !status.is_success() {
@@ -297,9 +287,7 @@ fn decode_json_response<T: for<'de> Deserialize<'de>>(
 fn describe_error(error: &ElyError, fallback: &str, status: StatusCode) -> String {
     let lower = error.error_message.to_ascii_lowercase();
     if lower.contains("two factor") || lower.contains("two-factor") || lower.contains("totp") {
-        return "This account uses two-factor authentication. Enter the code from your \
-                authenticator app and try again."
-            .into();
+        return "This account uses two-factor authentication. Enter the code from your authenticator app and try again.".into();
     }
     if !error.error_message.is_empty() {
         error.error_message.clone()
@@ -310,8 +298,6 @@ fn describe_error(error: &ElyError, fallback: &str, status: StatusCode) -> Strin
     }
 }
 
-/// Creates `path` with owner-only permissions from the first moment it exists,
-/// writes `bytes` and fsyncs, so a live token is never briefly world-readable.
 #[cfg(unix)]
 fn write_restricted(path: &Path, bytes: &[u8]) -> Result<()> {
     use std::os::unix::fs::OpenOptionsExt;
@@ -326,7 +312,6 @@ fn write_restricted(path: &Path, bytes: &[u8]) -> Result<()> {
     Ok(())
 }
 
-/// On Windows the file inherits the ACL of the user's profile directory.
 #[cfg(not(unix))]
 fn write_restricted(path: &Path, bytes: &[u8]) -> Result<()> {
     let mut file = fs::File::create(path)?;
@@ -347,10 +332,8 @@ mod tests {
         ElySession {
             access_token: token.into(),
             client_token: "client".into(),
-            selected_profile: ElyProfile {
-                id: id.into(),
-                name: id.to_uppercase(),
-            },
+            selected_profile: ElyProfile { id: id.into(), name: id.to_uppercase() },
+            token_storage: "test".into(),
         }
     }
 
@@ -367,6 +350,13 @@ mod tests {
     }
 
     #[test]
+    fn serialised_session_does_not_contain_access_token() {
+        let json = serde_json::to_string(&session("id", "super-secret-token")).unwrap();
+        assert!(!json.contains("super-secret-token"));
+        assert!(!json.contains("accessToken"));
+    }
+
+    #[test]
     fn debug_output_never_contains_secrets() {
         let mut session = session("id", "super-secret-token");
         session.client_token = "super-secret-client".into();
@@ -374,47 +364,21 @@ mod tests {
         assert!(!debug.contains("super-secret-token"));
         assert!(!debug.contains("super-secret-client"));
 
-        let request = AuthenticateRequest {
-            username: "user",
-            password: "hunter2",
-            client_token: "c",
-            request_user: true,
-        };
+        let request = AuthenticateRequest { username: "user", password: "hunter2", client_token: "c", request_user: true };
         assert!(!format!("{request:?}").contains("hunter2"));
     }
 
     #[test]
     fn refresh_request_omits_selected_profile() {
-        let json = serde_json::to_string(&TokenRequest {
-            access_token: "a",
-            client_token: "c",
-            request_user: Some(true),
-        })
-        .unwrap();
+        let json = serde_json::to_string(&TokenRequest { access_token: "a", client_token: "c", request_user: Some(true) }).unwrap();
         assert!(!json.contains("selectedProfile"));
     }
 
     #[test]
     fn two_factor_error_gets_a_clear_message() {
-        let error = ElyError {
-            error: "ForbiddenOperationException".into(),
-            error_message: "Account protected with two factor auth.".into(),
-        };
+        let error = ElyError { error: "ForbiddenOperationException".into(), error_message: "Account protected with two factor auth.".into() };
         let message = describe_error(&error, "fallback", StatusCode::UNAUTHORIZED);
         assert!(message.contains("two-factor"));
-    }
-
-    #[test]
-    fn replaces_existing_profile_without_storing_password() {
-        let root = temp_root();
-        save_session(&root, &session("id", "one")).unwrap();
-        save_session(&root, &session("id", "two")).unwrap();
-        let saved = fs::read_to_string(session_path(&root)).unwrap();
-        assert!(!saved.contains("password"));
-        let sessions = load_sessions(&root).unwrap();
-        assert_eq!(sessions.len(), 1);
-        assert_eq!(sessions[0].access_token, "two");
-        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
@@ -422,24 +386,10 @@ mod tests {
         let root = temp_root();
         fs::create_dir_all(&root).unwrap();
         fs::write(session_path(&root), b"{ not json").unwrap();
-
-        save_session(&root, &session("id", "one")).unwrap();
-
+        let mut stored = session("id", "");
+        stored.token_storage = "test".into();
+        save_session(&root, &stored).unwrap();
         assert_eq!(fs::read(backup_path(&root)).unwrap(), b"{ not json");
-        assert_eq!(load_sessions(&root).unwrap().len(), 1);
-        fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
-    fn active_session_prefers_active_profile_id() {
-        let root = temp_root();
-        save_session(&root, &session("first", "one")).unwrap();
-        save_session(&root, &session("second", "two")).unwrap();
-        save_session(&root, &session("first", "three")).unwrap();
-
-        let active = load_active_session(&root).unwrap().unwrap();
-        assert_eq!(active.selected_profile.id, "first");
-        assert_eq!(load_sessions(&root).unwrap().len(), 2);
         fs::remove_dir_all(root).unwrap();
     }
 

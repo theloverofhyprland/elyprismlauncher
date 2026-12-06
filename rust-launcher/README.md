@@ -9,15 +9,35 @@ This directory is the incremental Rust rewrite track for ElyPrismLauncher. It do
 - Make cold startup feel instant by showing the main window first and moving network/index work to background tasks.
 - Keep the existing C++ launcher usable while Rust modules replace features one by one.
 
-## Ely.by authentication
+## Ely.by authentication and token storage
 
 Click the account button in the top toolbar and enter an Ely.by username/email and password. If the account has two-factor authentication enabled, also enter the 6-digit code from your authenticator app; it is sent to Ely.by as `password:code`, as the Ely.by protocol requires.
 
 The request runs on a worker thread, so the interface remains responsive. The password and code are held only for the duration of the request, are wiped from memory afterwards (`zeroize`) and are never written to disk.
 
-The access token, client token and selected profile are saved to `elyby-accounts.json` in the launcher data directory, separately from PrismLauncher's `accounts.json`, so existing Prism accounts are never rewritten. The file is written atomically (temp file, fsync, rename). On Unix it is created with mode `0600` from the start; on Windows it inherits the ACL of your user profile folder and is stored unencrypted, so treat it like a password. If the file is ever corrupt, it is preserved as `elyby-accounts.json.bak` before a new one is written.
+Session metadata is saved to `elyby-accounts.json` in the launcher data directory, separately from PrismLauncher's `accounts.json`, so existing Prism accounts are never rewritten. Access tokens are not written to that JSON. They are stored in the platform keychain where available:
 
-Token validation and refresh are implemented for the upcoming Minecraft launch stage. No authentication or refresh request runs during application startup.
+- Windows: Credential Manager
+- macOS: Keychain
+- Linux: Secret Service through the desktop keyring
+
+If the platform keychain is unavailable (common in portable or minimal Linux sessions), the launcher falls back to an owner-only token file under `elyby-secrets/`. This keeps portable installs usable, but it is not encrypted at rest. If `elyby-accounts.json` is ever corrupt, it is preserved as `elyby-accounts.json.bak` before a new one is written.
+
+Token validation and refresh are implemented for launch and future background refresh work. No authentication or refresh request runs during application startup.
+
+## Launch support
+
+The `Launch` button now starts Minecraft with the active Ely.by session:
+
+- reads the selected instance `mmc-pack.json`;
+- reads component metadata from Prism's `meta/` cache and instance `patches/`;
+- builds the Java classpath from existing local libraries;
+- extracts native libraries into the instance `natives/` directory;
+- adds `authlib-injector` as a Java agent for `https://authserver.ely.by/api/authlib-injector`;
+- substitutes Mojang/Prism launch variables, including Ely.by player name, UUID and access token;
+- starts Java on a worker thread so the UI stays responsive.
+
+The launcher intentionally does not download missing Minecraft libraries or assets yet. Use PrismLauncher once for the instance first, or keep the Prism metadata/libraries cache intact. `authlib-injector.jar` is cached under `elyprismlauncher/authlib-injector/`; if the automatic GitHub download fails, place the jar there manually.
 
 ## Fast startup rules
 
@@ -69,13 +89,14 @@ Implemented:
 - Read-only loading of `accounts.json` formatVersion 3.
 - Read-only scanning of `InstanceDir`, `AdditionalInstanceDirs`, per-instance `instance.cfg` and the Minecraft version from `mmc-pack.json`.
 - Ely.by sign-in with two-factor support, background networking, error reporting and session persistence.
+- Keychain-backed Ely.by access-token storage with a documented portable fallback.
 - Ely.by session validation and refresh primitives.
+- First-pass Minecraft launching for instances whose libraries/assets/meta are already present.
 
 Not implemented yet:
 
-- Passing an Ely.by session and authlib-injector arguments to Minecraft.
+- Downloading missing Minecraft libraries/assets.
 - Microsoft login.
-- Minecraft launch process.
 - Instance editing.
 - Mod metadata and modpack install/import/export.
 - Theme/icon compatibility.
