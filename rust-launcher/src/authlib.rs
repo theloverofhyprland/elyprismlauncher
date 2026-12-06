@@ -57,7 +57,10 @@ fn ensure_authlib_injector(root: &Path) -> Result<PathBuf> {
         .bytes()
         .context("failed to read the authlib-injector download")?;
     if bytes.len() < 1024 {
-        bail!("authlib-injector download looks truncated ({} bytes)", bytes.len());
+        bail!(
+            "authlib-injector download looks truncated ({} bytes)",
+            bytes.len()
+        );
     }
 
     // Write to a temporary file first: a half-written jar would make every

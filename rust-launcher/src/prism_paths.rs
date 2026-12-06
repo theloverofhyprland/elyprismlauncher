@@ -70,7 +70,9 @@ fn platform_default_root() -> Option<PathBuf> {
             data.join("prismlauncher"),
             data.join("ElyPrismLauncher"),
         ];
-        return candidates.into_iter().find(|path| looks_like_prism_root(path));
+        return candidates
+            .into_iter()
+            .find(|path| looks_like_prism_root(path));
     }
 
     #[cfg(all(unix, not(target_os = "macos")))]
@@ -86,9 +88,12 @@ fn platform_default_root() -> Option<PathBuf> {
         }
         // Official Flatpak build keeps its data inside the sandbox.
         if let Some(home) = dirs::home_dir() {
-            candidates.push(home.join(".var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher"));
+            candidates
+                .push(home.join(".var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher"));
         }
-        return candidates.into_iter().find(|path| looks_like_prism_root(path));
+        return candidates
+            .into_iter()
+            .find(|path| looks_like_prism_root(path));
     }
 
     #[allow(unreachable_code)]

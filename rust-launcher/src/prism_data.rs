@@ -234,7 +234,7 @@ fn read_pack_version(path: &Path) -> Option<String> {
         .and_then(|component| component.version)
 }
 
-fn read_key_value_file(path: &Path) -> Result<BTreeMap<String, String>> {
+pub(crate) fn read_key_value_file(path: &Path) -> Result<BTreeMap<String, String>> {
     let text = fs::read_to_string(path)?;
     let mut out = BTreeMap::new();
 
@@ -303,7 +303,11 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("elyprism-cfg-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("instance.cfg");
-        fs::write(path.as_path(), "[General]\n# note\nname = Test\nicon=default\n").unwrap();
+        fs::write(
+            path.as_path(),
+            "[General]\n# note\nname = Test\nicon=default\n",
+        )
+        .unwrap();
         let cfg = read_key_value_file(&path).unwrap();
         assert_eq!(cfg.get("name").map(String::as_str), Some("Test"));
         assert_eq!(cfg.get("icon").map(String::as_str), Some("default"));
