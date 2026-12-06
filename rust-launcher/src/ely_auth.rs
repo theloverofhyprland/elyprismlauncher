@@ -144,6 +144,7 @@ pub fn authenticate(
 /// validity question (2xx = valid, 401/403 = invalid). Network errors and 5xx
 /// are returned as `Err`, so "server is down" is never mistaken for
 /// "token is invalid".
+#[allow(dead_code)]
 pub fn validate(session: &ElySession) -> Result<bool> {
     let response = http_client()?
         .post(VALIDATE_URL)
@@ -164,6 +165,7 @@ pub fn validate(session: &ElySession) -> Result<bool> {
 
 /// Refreshes an expired access token. `selectedProfile` is deliberately not
 /// sent: it is only for switching profiles, and Ely.by accounts have one.
+#[allow(dead_code)]
 pub fn refresh(root: &Path, session: &ElySession) -> Result<ElySession> {
     let response = http_client()?
         .post(REFRESH_URL)
