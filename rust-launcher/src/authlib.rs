@@ -1,3 +1,9 @@
+//! authlib-injector support.
+//!
+//! Minecraft only talks to Mojang unless the Yggdrasil endpoints are patched
+//! at runtime, so an Ely.by session needs the injector agent on the JVM
+//! command line.
+
 use anyhow::{Context, Result, bail};
 use reqwest::blocking::Client;
 use std::fs;
@@ -6,7 +12,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 const AUTHLIB_INJECTOR_API: &str = "https://authserver.ely.by/api/authlib-injector";
-const AUTHLIB_DOWNLOAD_URL: &str = "https://github.com/yushijinhun/authlib-injector/releases/latest/download/authlib-injector.jar";
+const AUTHLIB_DOWNLOAD_URL: &str =
+    "https://github.com/yushijinhun/authlib-injector/releases/latest/download/authlib-injector.jar";
 const AUTHLIB_FILE: &str = "authlib-injector.jar";
 
 pub fn jvm_arguments(root: &Path) -> Result<Vec<String>> {
@@ -25,22 +32,14 @@ fn ensure_authlib_injector(root: &Path) -> Result<PathBuf> {
     }
 
     fs::create_dir_all(&dir).with_context(|| format!("failed to create {}", dir.display()))?;
+
     let client = Client::builder()
         .connect_timeout(Duration::from_secs(10))
-        .timeout(Duration::from_secs(60))
+        .timeout(Duration::from_secs(120))
         .user_agent(concat!("ElyPrismLauncher/", env!("CARGO_PKG_VERSION")))
         .https_only(true)
-        .build()?;
-
-    // Warm the Ely.by metadata endpoint first. This catches captive portals and
-    // bad TLS before the user waits for Java to start.
-    let preflight = client
-        .get(AUTHLIB_INJECTOR_API)
-        .send()
-        .context("could not contact Ely.by authlib-injector endpoint")?;
-    if !preflight.status().is_success() {
-        bail!("Ely.by authlib-injector endpoint returned {}", preflight.status());
-    }
+        .build()
+        .context("failed to initialise HTTPS client")?;
 
     let response = client
         .get(AUTHLIB_DOWNLOAD_URL)
@@ -48,17 +47,27 @@ fn ensure_authlib_injector(root: &Path) -> Result<PathBuf> {
         .context("could not download authlib-injector")?;
     if !response.status().is_success() {
         bail!(
-            "authlib-injector download returned {}; place authlib-injector.jar in {} manually",
+            "authlib-injector download returned {}; put authlib-injector.jar in {} manually",
             response.status(),
             dir.display()
         );
     }
 
-    let temp = jar.with_extension("jar.tmp");
-    let mut file = fs::File::create(&temp).with_context(|| format!("failed to create {}", temp.display()))?;
-    let bytes = response.bytes().context("failed to read authlib-injector download")?;
+    let bytes = response
+        .bytes()
+        .context("failed to read the authlib-injector download")?;
+    if bytes.len() < 1024 {
+        bail!("authlib-injector download looks truncated ({} bytes)", bytes.len());
+    }
+
+    // Write to a temporary file first: a half-written jar would make every
+    // later launch fail with an unhelpful Java error.
+    let temp = dir.join("authlib-injector.jar.tmp");
+    let mut file =
+        fs::File::create(&temp).with_context(|| format!("failed to create {}", temp.display()))?;
     file.write_all(&bytes)?;
     file.sync_all()?;
+    drop(file);
     fs::rename(&temp, &jar).with_context(|| format!("failed to commit {}", jar.display()))?;
     Ok(jar)
 }
