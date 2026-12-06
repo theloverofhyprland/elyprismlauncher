@@ -3,30 +3,22 @@ use reqwest::StatusCode;
 use reqwest::blocking::Client;
 use serde::{Deserialize, Serialize};
 use std::fmt;
-use std::fs::{self, File};
+use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use uuid::Uuid;
+use zeroize::Zeroizing;
 
 const AUTHENTICATE_URL: &str = "https://authserver.ely.by/auth/authenticate";
 const VALIDATE_URL: &str = "https://authserver.ely.by/auth/validate";
 const REFRESH_URL: &str = "https://authserver.ely.by/auth/refresh";
 const SESSION_FILE: &str = "elyby-accounts.json";
 
-#[derive(Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ElyProfile {
     pub id: String,
     pub name: String,
-}
-
-impl fmt::Debug for ElyProfile {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("ElyProfile")
-            .field("id", &self.id)
-            .field("name", &self.name)
-            .finish()
-    }
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -39,7 +31,8 @@ pub struct ElySession {
     pub selected_profile: ElyProfile,
 }
 
-// Manual Debug: never print accessToken/clientToken, they are bearer secrets.
+// Manual Debug: accessToken and clientToken are bearer secrets and must never
+// end up in logs, panics or `{:?}` output.
 impl fmt::Debug for ElySession {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("ElySession")
@@ -60,11 +53,10 @@ struct AuthenticateRequest<'a> {
     request_user: bool,
 }
 
-// Manual Debug: never print username/password even in error-path logging.
 impl fmt::Debug for AuthenticateRequest<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("AuthenticateRequest")
-            .field("username", &"[redacted]")
+            .field("username", &self.username)
             .field("password", &"[redacted]")
             .field("client_token", &"[redacted]")
             .field("request_user", &self.request_user)
@@ -72,14 +64,12 @@ impl fmt::Debug for AuthenticateRequest<'_> {
     }
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Serialize)]
 struct TokenRequest<'a> {
     #[serde(rename = "accessToken")]
     access_token: &'a str,
     #[serde(rename = "clientToken")]
     client_token: &'a str,
-    #[serde(rename = "selectedProfile", skip_serializing_if = "Option::is_none")]
-    selected_profile: Option<&'a ElyProfile>,
     #[serde(rename = "requestUser", skip_serializing_if = "Option::is_none")]
     request_user: Option<bool>,
 }
@@ -89,13 +79,12 @@ impl fmt::Debug for TokenRequest<'_> {
         f.debug_struct("TokenRequest")
             .field("access_token", &"[redacted]")
             .field("client_token", &"[redacted]")
-            .field("selected_profile", &self.selected_profile)
             .field("request_user", &self.request_user)
             .finish()
     }
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Default, Deserialize)]
 struct ElyError {
     #[serde(default, rename = "errorMessage")]
     error_message: String,
@@ -111,19 +100,35 @@ struct SessionStore {
     accounts: Vec<ElySession>,
 }
 
-pub fn authenticate(root: &Path, username: &str, password: &str) -> Result<ElySession> {
+/// Signs in to Ely.by. `totp` is the 6-digit code for accounts with two-factor
+/// authentication; Ely.by expects it appended to the password as `password:code`.
+pub fn authenticate(
+    root: &Path,
+    username: &str,
+    password: &str,
+    totp: &str,
+) -> Result<ElySession> {
     let username = username.trim();
+    let totp = totp.trim();
     if username.is_empty() || password.is_empty() {
         bail!("Enter your Ely.by username/email and password");
     }
+    if !totp.is_empty() && !totp.chars().all(|c| c.is_ascii_digit()) {
+        bail!("The two-factor code must contain digits only");
+    }
+
+    let password = if totp.is_empty() {
+        Zeroizing::new(password.to_owned())
+    } else {
+        Zeroizing::new(format!("{password}:{totp}"))
+    };
 
     let client_token = load_client_token(root).unwrap_or_else(|| Uuid::new_v4().to_string());
-    let client = http_client()?;
-    let response = client
+    let response = http_client()?
         .post(AUTHENTICATE_URL)
         .json(&AuthenticateRequest {
             username,
-            password,
+            password: &password,
             client_token: &client_token,
             request_user: true,
         })
@@ -135,17 +140,16 @@ pub fn authenticate(root: &Path, username: &str, password: &str) -> Result<ElySe
     Ok(session)
 }
 
-/// Returns Ok(true/false) only when Ely.by actually answered the validity question
-/// (200 = valid, 401/403 = invalid). Any other failure (network error, 5xx, bad
-/// body) is returned as Err so callers do not mistake "server is down" for
-/// "token is invalid" and discard a session that is still good.
+/// Returns `Ok(true)` / `Ok(false)` only when Ely.by actually answered the
+/// validity question (2xx = valid, 401/403 = invalid). Network errors and 5xx
+/// are returned as `Err`, so "server is down" is never mistaken for
+/// "token is invalid".
 pub fn validate(session: &ElySession) -> Result<bool> {
     let response = http_client()?
         .post(VALIDATE_URL)
         .json(&TokenRequest {
             access_token: &session.access_token,
             client_token: &session.client_token,
-            selected_profile: None,
             request_user: None,
         })
         .send()
@@ -158,16 +162,14 @@ pub fn validate(session: &ElySession) -> Result<bool> {
     }
 }
 
+/// Refreshes an expired access token. `selectedProfile` is deliberately not
+/// sent: it is only for switching profiles, and Ely.by accounts have one.
 pub fn refresh(root: &Path, session: &ElySession) -> Result<ElySession> {
-    // selectedProfile is only meaningful when switching between multiple profiles
-    // on the same token; Ely.by accounts have exactly one profile, and some
-    // Yggdrasil-compatible servers reject /auth/refresh when it is present.
     let response = http_client()?
         .post(REFRESH_URL)
         .json(&TokenRequest {
             access_token: &session.access_token,
             client_token: &session.client_token,
-            selected_profile: None,
             request_user: Some(true),
         })
         .send()
@@ -181,8 +183,8 @@ pub fn load_sessions(root: &Path) -> Result<Vec<ElySession>> {
     Ok(load_store(root)?.accounts)
 }
 
-/// The session the launcher should use by default: the one that was most
-/// recently signed in or refreshed, falling back to the first stored account.
+/// The session the launcher should use by default: the most recently signed-in
+/// or refreshed one, falling back to the first stored account.
 pub fn load_active_session(root: &Path) -> Result<Option<ElySession>> {
     let store = load_store(root)?;
     let active = store
@@ -211,10 +213,16 @@ fn save_session(root: &Path, session: &ElySession) -> Result<()> {
         match serde_json::from_slice(&bytes) {
             Ok(store) => store,
             Err(_) => {
-                // Do not silently drop other saved accounts if the file is corrupt:
-                // preserve the broken file next to it instead of overwriting it blind.
-                let backup = path.with_extension("json.bak");
-                let _ = fs::write(&backup, &bytes);
+                // Never silently drop other saved accounts: keep the corrupt file
+                // as a backup, and refuse to overwrite it if the backup fails.
+                let backup = backup_path(root);
+                write_restricted(&backup, &bytes).with_context(|| {
+                    format!(
+                        "{} is corrupt and could not be backed up to {}",
+                        path.display(),
+                        backup.display()
+                    )
+                })?;
                 SessionStore::default()
             }
         }
@@ -234,13 +242,13 @@ fn save_session(root: &Path, session: &ElySession) -> Result<()> {
     }
 
     fs::create_dir_all(root).with_context(|| format!("failed to create {}", root.display()))?;
-    let temp = path.with_extension("json.tmp");
-    let bytes = serde_json::to_vec_pretty(&store)?;
+    let temp = root.join(format!("{SESSION_FILE}.tmp"));
+    let bytes = Zeroizing::new(serde_json::to_vec_pretty(&store)?);
     write_restricted(&temp, &bytes)
         .with_context(|| format!("failed to write {}", temp.display()))?;
-    // fs::rename replaces the destination atomically on both Unix (rename(2))
-    // and Windows (MoveFileExW with MOVEFILE_REPLACE_EXISTING), so there is no
-    // window where neither the old nor the new file exists.
+    // std::fs::rename replaces the destination atomically on Unix (rename(2))
+    // and on Windows (MoveFileExW + MOVEFILE_REPLACE_EXISTING), so there is no
+    // moment where neither the old nor the new file exists.
     fs::rename(&temp, &path).with_context(|| format!("failed to commit {}", path.display()))?;
     Ok(())
 }
@@ -255,6 +263,10 @@ fn load_client_token(root: &Path) -> Option<String> {
 
 fn session_path(root: &Path) -> PathBuf {
     root.join(SESSION_FILE)
+}
+
+fn backup_path(root: &Path) -> PathBuf {
+    root.join(format!("{SESSION_FILE}.bak"))
 }
 
 fn http_client() -> Result<Client> {
@@ -274,25 +286,30 @@ fn decode_json_response<T: for<'de> Deserialize<'de>>(
     let status = response.status();
     let bytes = response.bytes().context("failed to read Ely.by response")?;
     if !status.is_success() {
-        let error: ElyError = serde_json::from_slice(&bytes).unwrap_or(ElyError {
-            error_message: String::new(),
-            error: String::new(),
-        });
-        let message = if !error.error_message.is_empty() {
-            error.error_message
-        } else if !error.error.is_empty() {
-            error.error
-        } else {
-            format!("{fallback} ({status})")
-        };
-        bail!(message);
+        let error: ElyError = serde_json::from_slice(&bytes).unwrap_or_default();
+        bail!(describe_error(&error, fallback, status));
     }
     serde_json::from_slice(&bytes).context("Ely.by returned an invalid response")
 }
 
-/// Creates `path` with owner-only permissions from the moment it exists, then
-/// writes `bytes` and fsyncs. This avoids a window on Unix where a
-/// world-readable temp file briefly holds a live access token.
+fn describe_error(error: &ElyError, fallback: &str, status: StatusCode) -> String {
+    let lower = error.error_message.to_ascii_lowercase();
+    if lower.contains("two factor") || lower.contains("two-factor") || lower.contains("totp") {
+        return "This account uses two-factor authentication. Enter the code from your \
+                authenticator app and try again."
+            .into();
+    }
+    if !error.error_message.is_empty() {
+        error.error_message.clone()
+    } else if !error.error.is_empty() {
+        error.error.clone()
+    } else {
+        format!("{fallback} ({status})")
+    }
+}
+
+/// Creates `path` with owner-only permissions from the first moment it exists,
+/// writes `bytes` and fsyncs, so a live token is never briefly world-readable.
 #[cfg(unix)]
 fn write_restricted(path: &Path, bytes: &[u8]) -> Result<()> {
     use std::os::unix::fs::OpenOptionsExt;
@@ -307,9 +324,10 @@ fn write_restricted(path: &Path, bytes: &[u8]) -> Result<()> {
     Ok(())
 }
 
+/// On Windows the file inherits the ACL of the user's profile directory.
 #[cfg(not(unix))]
 fn write_restricted(path: &Path, bytes: &[u8]) -> Result<()> {
-    let mut file = File::create(path)?;
+    let mut file = fs::File::create(path)?;
     file.write_all(bytes)?;
     file.sync_all()?;
     Ok(())
@@ -318,6 +336,21 @@ fn write_restricted(path: &Path, bytes: &[u8]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn temp_root() -> PathBuf {
+        std::env::temp_dir().join(format!("elyprism-auth-test-{}", Uuid::new_v4()))
+    }
+
+    fn session(id: &str, token: &str) -> ElySession {
+        ElySession {
+            access_token: token.into(),
+            client_token: "client".into(),
+            selected_profile: ElyProfile {
+                id: id.into(),
+                name: id.to_uppercase(),
+            },
+        }
+    }
 
     #[test]
     fn parses_authenticate_response() {
@@ -333,34 +366,47 @@ mod tests {
 
     #[test]
     fn debug_output_never_contains_secrets() {
-        let session = ElySession {
-            access_token: "super-secret-token".into(),
-            client_token: "super-secret-client".into(),
-            selected_profile: ElyProfile {
-                id: "id".into(),
-                name: "Player".into(),
-            },
-        };
+        let mut session = session("id", "super-secret-token");
+        session.client_token = "super-secret-client".into();
         let debug = format!("{session:?}");
         assert!(!debug.contains("super-secret-token"));
         assert!(!debug.contains("super-secret-client"));
+
+        let request = AuthenticateRequest {
+            username: "user",
+            password: "hunter2",
+            client_token: "c",
+            request_user: true,
+        };
+        assert!(!format!("{request:?}").contains("hunter2"));
+    }
+
+    #[test]
+    fn refresh_request_omits_selected_profile() {
+        let json = serde_json::to_string(&TokenRequest {
+            access_token: "a",
+            client_token: "c",
+            request_user: Some(true),
+        })
+        .unwrap();
+        assert!(!json.contains("selectedProfile"));
+    }
+
+    #[test]
+    fn two_factor_error_gets_a_clear_message() {
+        let error = ElyError {
+            error: "ForbiddenOperationException".into(),
+            error_message: "Account protected with two factor auth.".into(),
+        };
+        let message = describe_error(&error, "fallback", StatusCode::UNAUTHORIZED);
+        assert!(message.contains("two-factor"));
     }
 
     #[test]
     fn replaces_existing_profile_without_storing_password() {
-        let root = std::env::temp_dir().join(format!("elyprism-auth-test-{}", Uuid::new_v4()));
-        let first = ElySession {
-            access_token: "one".into(),
-            client_token: "client".into(),
-            selected_profile: ElyProfile {
-                id: "id".into(),
-                name: "Player".into(),
-            },
-        };
-        let mut second = first.clone();
-        second.access_token = "two".into();
-        save_session(&root, &first).unwrap();
-        save_session(&root, &second).unwrap();
+        let root = temp_root();
+        save_session(&root, &session("id", "one")).unwrap();
+        save_session(&root, &session("id", "two")).unwrap();
         let saved = fs::read_to_string(session_path(&root)).unwrap();
         assert!(!saved.contains("password"));
         let sessions = load_sessions(&root).unwrap();
@@ -371,50 +417,38 @@ mod tests {
 
     #[test]
     fn corrupt_store_is_backed_up_not_discarded_silently() {
-        let root = std::env::temp_dir().join(format!("elyprism-auth-test-{}", Uuid::new_v4()));
+        let root = temp_root();
         fs::create_dir_all(&root).unwrap();
         fs::write(session_path(&root), b"{ not json").unwrap();
 
-        let session = ElySession {
-            access_token: "one".into(),
-            client_token: "client".into(),
-            selected_profile: ElyProfile {
-                id: "id".into(),
-                name: "Player".into(),
-            },
-        };
-        save_session(&root, &session).unwrap();
+        save_session(&root, &session("id", "one")).unwrap();
 
-        assert!(session_path(&root).with_extension("json.bak").exists());
-        let sessions = load_sessions(&root).unwrap();
-        assert_eq!(sessions.len(), 1);
+        assert_eq!(fs::read(backup_path(&root)).unwrap(), b"{ not json");
+        assert_eq!(load_sessions(&root).unwrap().len(), 1);
         fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
     fn active_session_prefers_active_profile_id() {
-        let root = std::env::temp_dir().join(format!("elyprism-auth-test-{}", Uuid::new_v4()));
-        let first = ElySession {
-            access_token: "one".into(),
-            client_token: "client".into(),
-            selected_profile: ElyProfile {
-                id: "first".into(),
-                name: "First".into(),
-            },
-        };
-        let second = ElySession {
-            access_token: "two".into(),
-            client_token: "client".into(),
-            selected_profile: ElyProfile {
-                id: "second".into(),
-                name: "Second".into(),
-            },
-        };
-        save_session(&root, &first).unwrap();
-        save_session(&root, &second).unwrap();
+        let root = temp_root();
+        save_session(&root, &session("first", "one")).unwrap();
+        save_session(&root, &session("second", "two")).unwrap();
+        save_session(&root, &session("first", "three")).unwrap();
 
         let active = load_active_session(&root).unwrap().unwrap();
-        assert_eq!(active.selected_profile.id, "second");
+        assert_eq!(active.selected_profile.id, "first");
+        assert_eq!(load_sessions(&root).unwrap().len(), 2);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn session_file_is_owner_only() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = temp_root();
+        save_session(&root, &session("id", "one")).unwrap();
+        let mode = fs::metadata(session_path(&root)).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
         fs::remove_dir_all(root).unwrap();
     }
 }
