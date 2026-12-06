@@ -4,18 +4,20 @@ This directory is the incremental Rust rewrite track for ElyPrismLauncher. It do
 
 ## Goals
 
-- Keep full PrismLauncher data compatibility: `instances/`, `instance.cfg`, `accounts.json`, launcher settings and modpack metadata.
+- Keep full PrismLauncher data compatibility: `instances/`, `instance.cfg`, `mmc-pack.json`, `accounts.json`, launcher settings and modpack metadata.
 - Match the PrismLauncher desktop layout closely enough that users do not need to relearn the app.
 - Make cold startup feel instant by showing the main window first and moving network/index work to background tasks.
 - Keep the existing C++ launcher usable while Rust modules replace features one by one.
 
 ## Ely.by authentication
 
-Click the account button in the top toolbar and enter an Ely.by username/email and password. Authentication uses Ely.by's Yggdrasil-compatible endpoint over HTTPS. The request runs on a worker thread, so the interface remains responsive.
+Click the account button in the top toolbar and enter an Ely.by username/email and password. If the account has two-factor authentication enabled, also enter the 6-digit code from your authenticator app; it is sent to Ely.by as `password:code`, as the Ely.by protocol requires.
 
-The password is held only for the duration of the request and is never written to disk. The access token, client token and selected profile are saved to `elyby-accounts.json` in the launcher data directory. Ely.by sessions are kept separate from PrismLauncher's `accounts.json`, so existing Prism accounts and settings are not rewritten or damaged. On Unix, the session file is created with mode `0600`.
+The request runs on a worker thread, so the interface remains responsive. The password and code are held only for the duration of the request, are wiped from memory afterwards (`zeroize`) and are never written to disk.
 
-The module also implements Ely.by token validation and refresh for the later Minecraft launch stage. No authentication or refresh request runs during application startup.
+The access token, client token and selected profile are saved to `elyby-accounts.json` in the launcher data directory, separately from PrismLauncher's `accounts.json`, so existing Prism accounts are never rewritten. The file is written atomically (temp file, fsync, rename). On Unix it is created with mode `0600` from the start; on Windows it inherits the ACL of your user profile folder and is stored unencrypted, so treat it like a password. If the file is ever corrupt, it is preserved as `elyby-accounts.json.bak` before a new one is written.
+
+Token validation and refresh are implemented for the upcoming Minecraft launch stage. No authentication or refresh request runs during application startup.
 
 ## Fast startup rules
 
@@ -27,6 +29,8 @@ The module also implements Ely.by token validation and refresh for the later Min
 6. Move Java scanning, account refresh, news, metadata indexing and update checks to background jobs.
 
 ## Run locally
+
+Requires Rust 1.88 or newer.
 
 ```powershell
 clear-host
@@ -43,12 +47,15 @@ cd rust-launcher
 cargo run
 ```
 
-## Tests
+## Checks
+
+The same checks run in CI (`.github/workflows/rust-launcher.yml`) on Windows and Linux.
 
 ```powershell
 clear-host
 cd rust-launcher
 cargo fmt --check
+cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
@@ -57,16 +64,16 @@ cargo test
 Implemented:
 
 - Slint desktop shell with Prism-like toolbar, left groups column and instance list.
-- Detection of a Prism/ElyPrism data root through `--dir`, `ELYPRISM_ROOT`, current directory, executable directory or platform data directories.
+- Detection of a Prism/ElyPrism data root through `--dir`, `ELYPRISM_ROOT`, current directory, executable directory, platform data directories and the Linux Flatpak folder.
 - Read-only loading of `prismlauncher.cfg` / `elyprismlauncher.cfg`.
 - Read-only loading of `accounts.json` formatVersion 3.
-- Read-only scanning of `InstanceDir`, `AdditionalInstanceDirs` and per-instance `instance.cfg`.
-- Ely.by sign-in with background networking, error reporting and session persistence.
+- Read-only scanning of `InstanceDir`, `AdditionalInstanceDirs`, per-instance `instance.cfg` and the Minecraft version from `mmc-pack.json`.
+- Ely.by sign-in with two-factor support, background networking, error reporting and session persistence.
 - Ely.by session validation and refresh primitives.
 
 Not implemented yet:
 
-- Passing an Ely.by session and authlib injector arguments to Minecraft.
+- Passing an Ely.by session and authlib-injector arguments to Minecraft.
 - Microsoft login.
 - Minecraft launch process.
 - Instance editing.

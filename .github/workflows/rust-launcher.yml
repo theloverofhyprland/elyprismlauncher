@@ -1,0 +1,53 @@
+name: Rust launcher
+
+on:
+  push:
+    paths:
+      - "rust-launcher/**"
+      - ".github/workflows/rust-launcher.yml"
+  pull_request:
+    paths:
+      - "rust-launcher/**"
+      - ".github/workflows/rust-launcher.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-launcher-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: fmt, clippy, test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    defaults:
+      run:
+        working-directory: rust-launcher
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux dependencies for Slint
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libfontconfig1-dev libxkbcommon-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust-launcher
+
+      - name: cargo fmt
+        run: cargo fmt --check
+
+      - name: cargo clippy
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: cargo test
+        run: cargo test
