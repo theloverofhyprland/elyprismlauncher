@@ -1,4 +1,4 @@
-import { Button, LineEdit, ListView, VerticalBox } from "std-widgets.slint";
+import { Button, LineEdit, ListView } from "std-widgets.slint";
 
 export struct InstanceItem {
     name: string,
@@ -23,13 +23,14 @@ export component AppWindow inherits Window {
     in-out property <bool> login-busy: false;
     in-out property <string> login-error: "";
     in-out property <string> login-password: "";
+    in-out property <string> login-totp: "";
 
     callback launch-requested(int);
     callback open-folder-requested(int);
     callback settings-requested();
     callback accounts-requested();
     callback add-instance-requested();
-    callback ely-login-requested(string, string);
+    callback ely-login-requested(string, string, string);
     callback close-login-requested();
 
     VerticalLayout {
@@ -119,10 +120,12 @@ export component AppWindow inherits Window {
 
     if (root.login-visible): Rectangle {
         background: #00000088;
+        // Backdrop: clicking outside the card dismisses the dialog.
         TouchArea { clicked => { if (!root.login-busy) { root.close-login-requested(); } } }
+
         Rectangle {
             width: 430px;
-            height: 330px;
+            height: 400px;
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
             background: white;
@@ -130,9 +133,13 @@ export component AppWindow inherits Window {
             drop-shadow-blur: 18px;
             drop-shadow-color: #00000055;
 
+            // Swallows clicks inside the card so they do not reach the backdrop
+            // and close the dialog while the user is typing.
+            TouchArea {}
+
             VerticalLayout {
                 padding: 26px;
-                spacing: 12px;
+                spacing: 10px;
                 Text { text: "Sign in with Ely.by"; color: #2e3440; font-size: 23px; font-weight: 700; }
                 Text {
                     text: "Your password is sent only to authserver.ely.by and is never saved.";
@@ -146,7 +153,15 @@ export component AppWindow inherits Window {
                     input-type: password;
                     text <=> root.login-password;
                     placeholder-text: "Password";
-                    accepted => { root.ely-login-requested(username.text, password.text); }
+                    accepted => { root.ely-login-requested(username.text, password.text, totp.text); }
+                }
+                Text { text: "Two-factor code (only if enabled)"; color: #2e3440; font-size: 13px; }
+                totp := LineEdit {
+                    enabled: !root.login-busy;
+                    input-type: number;
+                    text <=> root.login-totp;
+                    placeholder-text: "123456";
+                    accepted => { root.ely-login-requested(username.text, password.text, totp.text); }
                 }
                 Text {
                     text: root.login-error;
@@ -162,7 +177,7 @@ export component AppWindow inherits Window {
                     Button {
                         text: root.login-busy ? "Signing in…" : "Sign in";
                         enabled: !root.login-busy && username.text != "" && password.text != "";
-                        clicked => { root.ely-login-requested(username.text, password.text); }
+                        clicked => { root.ely-login-requested(username.text, password.text, totp.text); }
                     }
                 }
             }
