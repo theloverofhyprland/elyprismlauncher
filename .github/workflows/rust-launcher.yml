@@ -46,11 +46,11 @@ jobs:
             libxkbcommon-dev \
             pkg-config
 
-      - name: Install Rust 1.88
+      - name: Install Rust 1.95
         shell: bash
         run: |
-          rustup toolchain install 1.88.0 --profile minimal --component rustfmt,clippy
-          rustup override set 1.88.0
+          rustup toolchain install 1.95.0 --profile minimal --component rustfmt,clippy
+          rustup override set 1.95.0
 
       - name: cargo fmt
         run: cargo fmt --check
