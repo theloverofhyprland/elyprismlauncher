@@ -1,0 +1,155 @@
+import { Button, ListView, ScrollView, HorizontalBox, VerticalBox } from "std-widgets.slint";
+
+export struct InstanceItem {
+    name: string,
+    group: string,
+    icon: string,
+    path: string,
+    minecraft_version: string,
+}
+
+export component AppWindow inherits Window {
+    title: "ElyPrismLauncher";
+    preferred-width: 1024px;
+    preferred-height: 680px;
+    min-width: 820px;
+    min-height: 520px;
+
+    in property <string> launcher-root: "";
+    in property <string> status-text: "Ready";
+    in property <[InstanceItem]> instances: [];
+
+    callback launch-requested(int);
+    callback open-folder-requested(int);
+    callback settings-requested();
+    callback accounts-requested();
+    callback add-instance-requested();
+
+    VerticalLayout {
+        padding: 0px;
+        spacing: 0px;
+
+        Rectangle {
+            height: 52px;
+            background: #2d3440;
+
+            HorizontalLayout {
+                padding-left: 14px;
+                padding-right: 14px;
+                spacing: 10px;
+                alignment: center;
+
+                Text {
+                    text: "ElyPrismLauncher";
+                    color: white;
+                    font-size: 20px;
+                    font-weight: 700;
+                }
+
+                Rectangle { width: 1px; height: 28px; background: #566070; }
+
+                Button { text: "Add Instance"; clicked => { root.add-instance-requested(); } }
+                Button { text: "Settings"; clicked => { root.settings-requested(); } }
+                Button { text: "Accounts"; clicked => { root.accounts-requested(); } }
+
+                Rectangle { horizontal-stretch: 1; }
+
+                Text {
+                    text: root.status-text;
+                    color: #d8dee9;
+                    font-size: 13px;
+                    horizontal-alignment: right;
+                }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 0px;
+
+            Rectangle {
+                width: 220px;
+                background: #232933;
+
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 10px;
+
+                    Text { text: "Groups"; color: #d8dee9; font-size: 16px; font-weight: 700; }
+                    Text { text: "All instances"; color: white; font-size: 14px; }
+                    Text { text: "Minecraft"; color: #aab2c0; font-size: 14px; }
+                    Text { text: "Modpacks"; color: #aab2c0; font-size: 14px; }
+                    Rectangle { vertical-stretch: 1; }
+                    Text { text: root.launcher-root; color: #8792a2; font-size: 11px; wrap: word-wrap; }
+                }
+            }
+
+            Rectangle {
+                background: #eceff4;
+
+                if (root.instances.length == 0): VerticalLayout {
+                    padding: 32px;
+                    alignment: center;
+
+                    Text {
+                        text: "No Prism instances found";
+                        color: #2e3440;
+                        font-size: 22px;
+                        font-weight: 700;
+                    }
+                    Text {
+                        text: "Point ElyPrismLauncher at an existing Prism data folder to load instances, accounts and settings.";
+                        color: #4c566a;
+                        font-size: 14px;
+                        wrap: word-wrap;
+                    }
+                }
+
+                if (root.instances.length > 0): ListView {
+                    for instance[i] in root.instances: Rectangle {
+                        height: 78px;
+                        background: i % 2 == 0 ? #f8f9fb : #ffffff;
+
+                        HorizontalLayout {
+                            padding-left: 18px;
+                            padding-right: 18px;
+                            spacing: 14px;
+                            alignment: center;
+
+                            Rectangle {
+                                width: 44px;
+                                height: 44px;
+                                border-radius: 8px;
+                                background: #5e81ac;
+
+                                Text {
+                                    text: instance.icon == "" ? "MC" : instance.icon;
+                                    color: white;
+                                    font-size: 12px;
+                                    font-weight: 700;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            VerticalLayout {
+                                spacing: 4px;
+                                horizontal-stretch: 1;
+
+                                Text { text: instance.name; color: #2e3440; font-size: 17px; font-weight: 700; }
+                                Text {
+                                    text: (instance.group == "" ? "Ungrouped" : instance.group) + "  •  " + (instance.minecraft_version == "" ? "unknown version" : instance.minecraft_version);
+                                    color: #5c6573;
+                                    font-size: 12px;
+                                }
+                                Text { text: instance.path; color: #8a93a3; font-size: 11px; }
+                            }
+
+                            Button { text: "Folder"; clicked => { root.open-folder-requested(i); } }
+                            Button { text: "Launch"; clicked => { root.launch-requested(i); } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
