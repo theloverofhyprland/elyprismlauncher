@@ -1,6 +1,6 @@
 # ElyPrismLauncher Rust Rewrite
 
-This directory is the first Rust rewrite track for ElyPrismLauncher. It does not replace the existing C++/Qt launcher yet. It starts with a fast native shell that can read existing PrismLauncher data without migrating it.
+This directory is the incremental Rust rewrite track for ElyPrismLauncher. It does not replace the existing C++/Qt launcher yet. It starts with a fast native shell that reads existing PrismLauncher data without migrating it.
 
 ## Goals
 
@@ -9,9 +9,13 @@ This directory is the first Rust rewrite track for ElyPrismLauncher. It does not
 - Make cold startup feel instant by showing the main window first and moving network/index work to background tasks.
 - Keep the existing C++ launcher usable while Rust modules replace features one by one.
 
-## GUI choice
+## Ely.by authentication
 
-The prototype uses Slint because it is native, Rust-first, declarative, and suitable for recreating the Prism-style toolbar/list layout without embedding a browser. The alternative `iced` is also viable, but it is more experimental for a large Qt-like launcher UI and would require more custom widgets.
+Click the account button in the top toolbar and enter an Ely.by username/email and password. Authentication uses Ely.by's Yggdrasil-compatible endpoint over HTTPS. The request runs on a worker thread, so the interface remains responsive.
+
+The password is held only for the duration of the request and is never written to disk. The access token, client token and selected profile are saved to `elyby-accounts.json` in the launcher data directory. Ely.by sessions are kept separate from PrismLauncher's `accounts.json`, so existing Prism accounts and settings are not rewritten or damaged. On Unix, the session file is created with mode `0600`.
+
+The module also implements Ely.by token validation and refresh for the later Minecraft launch stage. No authentication or refresh request runs during application startup.
 
 ## Fast startup rules
 
@@ -39,6 +43,15 @@ cd rust-launcher
 cargo run
 ```
 
+## Tests
+
+```powershell
+clear-host
+cd rust-launcher
+cargo fmt --check
+cargo test
+```
+
 ## Current prototype
 
 Implemented:
@@ -48,12 +61,15 @@ Implemented:
 - Read-only loading of `prismlauncher.cfg` / `elyprismlauncher.cfg`.
 - Read-only loading of `accounts.json` formatVersion 3.
 - Read-only scanning of `InstanceDir`, `AdditionalInstanceDirs` and per-instance `instance.cfg`.
+- Ely.by sign-in with background networking, error reporting and session persistence.
+- Ely.by session validation and refresh primitives.
 
 Not implemented yet:
 
-- Microsoft/Ely.by login and token refresh.
+- Passing an Ely.by session and authlib injector arguments to Minecraft.
+- Microsoft login.
 - Minecraft launch process.
 - Instance editing.
 - Mod metadata and modpack install/import/export.
 - Theme/icon compatibility.
-- Writing settings back to disk.
+- Writing launcher settings back to disk.
