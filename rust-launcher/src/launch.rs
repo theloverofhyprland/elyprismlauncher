@@ -207,7 +207,10 @@ fn build_plan(request: &LaunchRequest) -> Result<LaunchPlan> {
     args.push(format!("-Xmx{}m", max_memory(&cfg)));
     // Only add our own classpath/library flags when the metadata does not
     // already provide them, otherwise Java sees two conflicting -cp values.
-    if !patch_jvm_args.iter().any(|arg| arg == "-cp" || arg == "-classpath") {
+    if !patch_jvm_args
+        .iter()
+        .any(|arg| arg == "-cp" || arg == "-classpath")
+    {
         args.push("-cp".into());
         args.push(join_paths(&classpath)?);
     }
@@ -247,14 +250,20 @@ fn launch_variables(
     let profile = &request.session.selected_profile;
 
     let mut vars = BTreeMap::new();
-    vars.insert("auth_access_token".into(), request.session.access_token.clone());
+    vars.insert(
+        "auth_access_token".into(),
+        request.session.access_token.clone(),
+    );
     vars.insert("auth_session".into(), request.session.access_token.clone());
     vars.insert("auth_player_name".into(), profile.name.clone());
     vars.insert("auth_uuid".into(), profile.id.clone());
     vars.insert("clientid".into(), request.session.client_token.clone());
     vars.insert("classpath".into(), join_paths(classpath)?);
     vars.insert("assets_root".into(), path_string(&assets_root));
-    vars.insert("game_assets".into(), path_string(&assets_root.join("virtual/legacy")));
+    vars.insert(
+        "game_assets".into(),
+        path_string(&assets_root.join("virtual/legacy")),
+    );
     vars.insert("assets_index_name".into(), asset_index.to_string());
     vars.insert("game_directory".into(), path_string(work_dir));
     vars.insert("natives_directory".into(), path_string(natives_dir));
@@ -279,8 +288,8 @@ fn game_directory(instance_dir: &Path) -> PathBuf {
 
 fn load_patches(root: &Path, instance_dir: &Path) -> Result<Vec<VersionPatch>> {
     let pack_path = instance_dir.join("mmc-pack.json");
-    let bytes = fs::read(&pack_path)
-        .with_context(|| format!("failed to read {}", pack_path.display()))?;
+    let bytes =
+        fs::read(&pack_path).with_context(|| format!("failed to read {}", pack_path.display()))?;
     let pack: PackFile = serde_json::from_slice(&bytes)
         .with_context(|| format!("failed to parse {}", pack_path.display()))?;
 
@@ -538,9 +547,7 @@ fn java_path(cfg: &BTreeMap<String, String>) -> PathBuf {
         .get("OverrideJavaLocation")
         .map(|value| value.eq_ignore_ascii_case("true"))
         .unwrap_or(false);
-    if overridden
-        && let Some(path) = cfg.get("JavaPath").filter(|value| !value.is_empty())
-    {
+    if overridden && let Some(path) = cfg.get("JavaPath").filter(|value| !value.is_empty()) {
         return PathBuf::from(path);
     }
     PathBuf::from("java")
@@ -576,7 +583,10 @@ fn maven_path(name: &str) -> Option<String> {
         return None;
     }
 
-    let classifier = parts.next().map(|value| format!("-{value}")).unwrap_or_default();
+    let classifier = parts
+        .next()
+        .map(|value| format!("-{value}"))
+        .unwrap_or_default();
     Some(format!(
         "{group}/{artifact}/{version}/{artifact}-{version}{classifier}.jar"
     ))

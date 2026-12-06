@@ -131,7 +131,11 @@ pub fn authenticate(root: &Path, username: &str, password: &str, totp: &str) -> 
         .context("could not contact Ely.by")?;
 
     let mut session: ElySession = decode_json_response(response, "Ely.by sign-in failed")?;
-    session.token_storage = secret_store::store_access_token(root, &session.selected_profile.id, &session.access_token)?;
+    session.token_storage = secret_store::store_access_token(
+        root,
+        &session.selected_profile.id,
+        &session.access_token,
+    )?;
     save_session(root, &session)?;
     Ok(session)
 }
@@ -166,8 +170,13 @@ pub fn refresh(root: &Path, session: &ElySession) -> Result<ElySession> {
         })
         .send()
         .context("could not contact Ely.by")?;
-    let mut refreshed: ElySession = decode_json_response(response, "Ely.by session refresh failed")?;
-    refreshed.token_storage = secret_store::store_access_token(root, &refreshed.selected_profile.id, &refreshed.access_token)?;
+    let mut refreshed: ElySession =
+        decode_json_response(response, "Ely.by session refresh failed")?;
+    refreshed.token_storage = secret_store::store_access_token(
+        root,
+        &refreshed.selected_profile.id,
+        &refreshed.access_token,
+    )?;
     save_session(root, &refreshed)?;
     Ok(refreshed)
 }
@@ -201,7 +210,8 @@ fn load_store(root: &Path) -> Result<SessionStore> {
         } else {
             Some(account.access_token.as_str())
         };
-        account.access_token = secret_store::load_access_token(root, &account.selected_profile.id, legacy)?;
+        account.access_token =
+            secret_store::load_access_token(root, &account.selected_profile.id, legacy)?;
         if account.token_storage.is_empty() {
             account.token_storage = "keyring-or-fallback".into();
         }
@@ -212,7 +222,8 @@ fn load_store(root: &Path) -> Result<SessionStore> {
 fn save_session(root: &Path, session: &ElySession) -> Result<()> {
     let path = session_path(root);
     let mut store = if path.exists() {
-        let bytes = fs::read(&path).with_context(|| format!("failed to read {}", path.display()))?;
+        let bytes =
+            fs::read(&path).with_context(|| format!("failed to read {}", path.display()))?;
         match serde_json::from_slice(&bytes) {
             Ok(store) => store,
             Err(_) => {
@@ -247,13 +258,18 @@ fn save_session(root: &Path, session: &ElySession) -> Result<()> {
     fs::create_dir_all(root).with_context(|| format!("failed to create {}", root.display()))?;
     let temp = root.join(format!("{SESSION_FILE}.tmp"));
     let bytes = Zeroizing::new(serde_json::to_vec_pretty(&store)?);
-    write_restricted(&temp, &bytes).with_context(|| format!("failed to write {}", temp.display()))?;
+    write_restricted(&temp, &bytes)
+        .with_context(|| format!("failed to write {}", temp.display()))?;
     fs::rename(&temp, &path).with_context(|| format!("failed to commit {}", path.display()))?;
     Ok(())
 }
 
 fn load_client_token(root: &Path) -> Option<String> {
-    load_sessions(root).ok()?.into_iter().next().map(|session| session.client_token)
+    load_sessions(root)
+        .ok()?
+        .into_iter()
+        .next()
+        .map(|session| session.client_token)
 }
 
 fn session_path(root: &Path) -> PathBuf {
@@ -274,7 +290,10 @@ fn http_client() -> Result<Client> {
         .context("failed to initialise HTTPS client")
 }
 
-fn decode_json_response<T: for<'de> Deserialize<'de>>(response: reqwest::blocking::Response, fallback: &str) -> Result<T> {
+fn decode_json_response<T: for<'de> Deserialize<'de>>(
+    response: reqwest::blocking::Response,
+    fallback: &str,
+) -> Result<T> {
     let status = response.status();
     let bytes = response.bytes().context("failed to read Ely.by response")?;
     if !status.is_success() {
@@ -332,7 +351,10 @@ mod tests {
         ElySession {
             access_token: token.into(),
             client_token: "client".into(),
-            selected_profile: ElyProfile { id: id.into(), name: id.to_uppercase() },
+            selected_profile: ElyProfile {
+                id: id.into(),
+                name: id.to_uppercase(),
+            },
             token_storage: "test".into(),
         }
     }
@@ -364,19 +386,32 @@ mod tests {
         assert!(!debug.contains("super-secret-token"));
         assert!(!debug.contains("super-secret-client"));
 
-        let request = AuthenticateRequest { username: "user", password: "hunter2", client_token: "c", request_user: true };
+        let request = AuthenticateRequest {
+            username: "user",
+            password: "hunter2",
+            client_token: "c",
+            request_user: true,
+        };
         assert!(!format!("{request:?}").contains("hunter2"));
     }
 
     #[test]
     fn refresh_request_omits_selected_profile() {
-        let json = serde_json::to_string(&TokenRequest { access_token: "a", client_token: "c", request_user: Some(true) }).unwrap();
+        let json = serde_json::to_string(&TokenRequest {
+            access_token: "a",
+            client_token: "c",
+            request_user: Some(true),
+        })
+        .unwrap();
         assert!(!json.contains("selectedProfile"));
     }
 
     #[test]
     fn two_factor_error_gets_a_clear_message() {
-        let error = ElyError { error: "ForbiddenOperationException".into(), error_message: "Account protected with two factor auth.".into() };
+        let error = ElyError {
+            error: "ForbiddenOperationException".into(),
+            error_message: "Account protected with two factor auth.".into(),
+        };
         let message = describe_error(&error, "fallback", StatusCode::UNAUTHORIZED);
         assert!(message.contains("two-factor"));
     }
@@ -399,7 +434,10 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         let root = temp_root();
         save_session(&root, &session("id", "one")).unwrap();
-        let mode = fs::metadata(session_path(&root)).unwrap().permissions().mode();
+        let mode = fs::metadata(session_path(&root))
+            .unwrap()
+            .permissions()
+            .mode();
         assert_eq!(mode & 0o777, 0o600);
         fs::remove_dir_all(root).unwrap();
     }

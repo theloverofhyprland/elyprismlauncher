@@ -35,7 +35,11 @@ fn main() -> Result<()> {
             group: instance.group.clone().unwrap_or_default().into(),
             icon: instance.icon.clone().unwrap_or_default().into(),
             path: instance.path.display().to_string().into(),
-            minecraft_version: instance.minecraft_version.clone().unwrap_or_default().into(),
+            minecraft_version: instance
+                .minecraft_version
+                .clone()
+                .unwrap_or_default()
+                .into(),
         })
         .collect();
 
@@ -79,15 +83,23 @@ fn main() -> Result<()> {
                 ui.set_status_text(format!("Starting {}…", instance.name).into());
             }
 
-            let request = launch::LaunchRequest { root: root.clone(), instance, session };
+            let request = launch::LaunchRequest {
+                root: root.clone(),
+                instance,
+                session,
+            };
             let weak = weak.clone();
             std::thread::spawn(move || {
                 let result = launch::launch(request);
                 let _ = slint::invoke_from_event_loop(move || {
                     if let Some(ui) = weak.upgrade() {
                         match result {
-                            Ok(pid) => ui.set_status_text(format!("Minecraft started (pid {pid})").into()),
-                            Err(error) => ui.set_status_text(format!("Launch failed: {error:#}").into()),
+                            Ok(pid) => {
+                                ui.set_status_text(format!("Minecraft started (pid {pid})").into())
+                            }
+                            Err(error) => {
+                                ui.set_status_text(format!("Launch failed: {error:#}").into())
+                            }
                         }
                     }
                 });
