@@ -1,118 +1,595 @@
-import { Button, LineEdit, ListView } from "std-widgets.slint";
+import { ScrollView, Button, LineEdit } from "std-widgets.slint";
 
 export struct InstanceItem {
+    index: int,
     name: string,
     group: string,
-    icon: string,
+    icon: image,
+    initials: string,
     path: string,
     minecraft_version: string,
+}
+
+export struct InstanceGroup {
+    name: string,
+    instances: [InstanceItem],
+}
+
+// Light palette close to the Qt Fusion look PrismLauncher ships with by
+// default. Theme switching will replace these constants later.
+global Theme {
+    out property <color> bar-bg: #efefef;
+    out property <color> bar-border: #d2d4d8;
+    out property <color> view-bg: #ffffff;
+    out property <color> text: #1f2227;
+    out property <color> dim-text: #6b7280;
+    out property <color> disabled: #abb0b8;
+    out property <color> hover: #dde1e7;
+    out property <color> pressed: #ccd2da;
+    out property <color> selection: #3584e4;
+    out property <color> selected-text: #ffffff;
+    out property <color> accent: #5e81ac;
+}
+
+component MenuButton inherits Rectangle {
+    in property <string> label;
+    callback clicked();
+
+    border-radius: 3px;
+    background: touch.pressed ? Theme.pressed : (touch.has-hover ? Theme.hover : transparent);
+
+    HorizontalLayout {
+        padding-left: 9px;
+        padding-right: 9px;
+        padding-top: 3px;
+        padding-bottom: 3px;
+        Text {
+            text: root.label;
+            font-size: 13px;
+            color: Theme.text;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+// Toolbar action drawn the way Prism draws them: icon glyph with the label
+// next to it (Qt::ToolButtonTextBesideIcon).
+component ToolAction inherits Rectangle {
+    in property <string> glyph;
+    in property <string> label;
+    in property <bool> action-enabled: true;
+    in property <bool> wide: false;
+    callback clicked();
+
+    border-radius: 4px;
+    background: !root.action-enabled
+        ? transparent
+        : (touch.pressed ? Theme.pressed : (touch.has-hover ? Theme.hover : transparent));
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 10px;
+        padding-top: 6px;
+        padding-bottom: 6px;
+        spacing: 7px;
+        alignment: root.wide ? LayoutAlignment.start : LayoutAlignment.center;
+
+        Text {
+            text: root.glyph;
+            font-size: 14px;
+            color: root.action-enabled ? Theme.text : Theme.disabled;
+            vertical-alignment: center;
+        }
+        Text {
+            text: root.label;
+            font-size: 13px;
+            color: root.action-enabled ? Theme.text : Theme.disabled;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        clicked => {
+            if (root.action-enabled) {
+                root.clicked();
+            }
+        }
+    }
+}
+
+component ToolSeparator inherits Rectangle {
+    width: 1px;
+    background: Theme.bar-border;
+}
+
+// One instance cell of the grid: large icon with the name underneath, the
+// same shape as Prism's InstanceDelegate.
+component InstanceTile inherits Rectangle {
+    in property <InstanceItem> item;
+    in property <bool> selected: false;
+    callback clicked();
+    callback double-clicked();
+
+    border-radius: 6px;
+    background: root.selected
+        ? Theme.selection
+        : (touch.has-hover ? Theme.hover : transparent);
+
+    VerticalLayout {
+        padding: 8px;
+        spacing: 6px;
+        alignment: start;
+
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 48px;
+                height: 48px;
+
+                if (root.item.icon.width > 0): Image {
+                    source: root.item.icon;
+                    width: 48px;
+                    height: 48px;
+                    image-fit: contain;
+                }
+
+                if (root.item.icon.width == 0): Rectangle {
+                    border-radius: 8px;
+                    background: Theme.accent;
+                    Text {
+                        text: root.item.initials;
+                        color: white;
+                        font-size: 15px;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+
+        Text {
+            text: root.item.name;
+            font-size: 12px;
+            color: root.selected ? Theme.selected-text : Theme.text;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+            overflow: elide;
+            height: 32px;
+        }
+    }
+
+    touch := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+        double-clicked => {
+            root.double-clicked();
+        }
+    }
+}
+
+// Flow grid: the number of columns follows the available width, like the
+// icon view in Prism.
+component InstanceGrid inherits Rectangle {
+    in property <[InstanceItem]> instances;
+    in property <int> selected-index: -1;
+    callback select(int);
+    callback activate(int);
+
+    property <length> tile-width: 112px;
+    property <length> tile-height: 118px;
+    property <int> columns: Math.max(1, Math.floor(self.width / self.tile-width));
+
+    height: Math.ceil(self.instances.length / self.columns) * self.tile-height;
+
+    for instance[i] in root.instances: InstanceTile {
+        x: Math.mod(i, root.columns) * root.tile-width;
+        y: Math.floor(i / root.columns) * root.tile-height;
+        width: root.tile-width;
+        height: root.tile-height;
+        item: instance;
+        selected: root.selected-index == instance.index;
+        clicked => {
+            root.select(instance.index);
+        }
+        double-clicked => {
+            root.activate(instance.index);
+        }
+    }
 }
 
 export component AppWindow inherits Window {
     title: "ElyPrismLauncher";
     preferred-width: 1024px;
     preferred-height: 680px;
-    min-width: 820px;
-    min-height: 520px;
+    min-width: 860px;
+    min-height: 540px;
+    background: Theme.view-bg;
 
     in property <string> launcher-root: "";
     in property <string> status-text: "Ready";
-    in property <string> account-text: "No Ely.by account";
-    in property <[InstanceItem]> instances: [];
+    in property <string> account-text: "Accounts";
+    in property <[InstanceGroup]> groups: [];
+    in-out property <int> selected-index: -1;
     in-out property <bool> login-visible: false;
     in-out property <bool> login-busy: false;
     in-out property <string> login-error: "";
     in-out property <string> login-password: "";
     in-out property <string> login-totp: "";
 
+    callback instance-selected(int);
     callback launch-requested(int);
     callback open-folder-requested(int);
-    callback settings-requested();
     callback accounts-requested();
-    callback add-instance-requested();
     callback ely-login-requested(string, string, string);
     callback close-login-requested();
+    callback action-requested(string);
+
+    property <bool> has-selection: root.selected-index >= 0;
 
     VerticalLayout {
         padding: 0px;
         spacing: 0px;
 
+        // Menu bar
         Rectangle {
-            height: 52px;
-            background: #2d3440;
-
+            height: 28px;
+            background: Theme.bar-bg;
             HorizontalLayout {
-                padding-left: 14px;
-                padding-right: 14px;
-                spacing: 10px;
-                alignment: center;
-
-                Text { text: "ElyPrismLauncher"; color: white; font-size: 20px; font-weight: 700; }
-                Rectangle { width: 1px; height: 28px; background: #566070; }
-                Button { text: "Add Instance"; clicked => { root.add-instance-requested(); } }
-                Button { text: "Settings"; clicked => { root.settings-requested(); } }
-                Button { text: root.account-text; clicked => { root.accounts-requested(); } }
-                Rectangle { horizontal-stretch: 1; }
-                Text { text: root.status-text; color: #d8dee9; font-size: 13px; horizontal-alignment: right; }
+                padding-left: 4px;
+                padding-right: 4px;
+                spacing: 2px;
+                alignment: start;
+                MenuButton {
+                    label: "File";
+                    clicked => {
+                        root.action-requested("The File menu");
+                    }
+                }
+                MenuButton {
+                    label: "Edit";
+                    clicked => {
+                        root.action-requested("The Edit menu");
+                    }
+                }
+                MenuButton {
+                    label: "View";
+                    clicked => {
+                        root.action-requested("The View menu");
+                    }
+                }
+                MenuButton {
+                    label: "Folders";
+                    clicked => {
+                        root.action-requested("The Folders menu");
+                    }
+                }
+                MenuButton {
+                    label: "Accounts";
+                    clicked => {
+                        root.accounts-requested();
+                    }
+                }
+                MenuButton {
+                    label: "Help";
+                    clicked => {
+                        root.action-requested("The Help menu");
+                    }
+                }
             }
+        }
+        Rectangle {
+            height: 1px;
+            background: Theme.bar-border;
+        }
+
+        // Main toolbar
+        Rectangle {
+            height: 44px;
+            background: Theme.bar-bg;
+            HorizontalLayout {
+                padding-left: 6px;
+                padding-right: 6px;
+                padding-top: 4px;
+                padding-bottom: 4px;
+                spacing: 2px;
+                alignment: start;
+
+                ToolAction {
+                    glyph: "✚";
+                    label: "Add Instance";
+                    clicked => {
+                        root.action-requested("Instance creation");
+                    }
+                }
+                ToolSeparator { }
+                ToolAction {
+                    glyph: "🗀";
+                    label: "Folders";
+                    clicked => {
+                        root.action-requested("The Folders menu");
+                    }
+                }
+                ToolAction {
+                    glyph: "⚙";
+                    label: "Settings";
+                    clicked => {
+                        root.action-requested("Settings");
+                    }
+                }
+                ToolAction {
+                    glyph: "?";
+                    label: "Help";
+                    clicked => {
+                        root.action-requested("Help");
+                    }
+                }
+                ToolAction {
+                    glyph: "↻";
+                    label: "Update";
+                    clicked => {
+                        root.action-requested("The updater");
+                    }
+                }
+                ToolAction {
+                    glyph: "≋";
+                    label: "Meow";
+                    clicked => {
+                        root.action-requested("The cat");
+                    }
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
+                }
+                ToolAction {
+                    glyph: "☺";
+                    label: root.account-text;
+                    clicked => {
+                        root.accounts-requested();
+                    }
+                }
+            }
+        }
+        Rectangle {
+            height: 1px;
+            background: Theme.bar-border;
         }
 
         HorizontalLayout {
             spacing: 0px;
+            vertical-stretch: 1;
 
+            // Instance view
             Rectangle {
-                width: 220px;
-                background: #232933;
-                VerticalLayout {
-                    padding: 14px;
+                background: Theme.view-bg;
+                horizontal-stretch: 1;
+
+                if (root.groups.length == 0): VerticalLayout {
+                    padding: 40px;
                     spacing: 10px;
-                    Text { text: "Groups"; color: #d8dee9; font-size: 16px; font-weight: 700; }
-                    Text { text: "All instances"; color: white; font-size: 14px; }
-                    Text { text: "Minecraft"; color: #aab2c0; font-size: 14px; }
-                    Text { text: "Modpacks"; color: #aab2c0; font-size: 14px; }
-                    Rectangle { vertical-stretch: 1; }
-                    Text { text: root.launcher-root; color: #8792a2; font-size: 11px; wrap: word-wrap; }
+                    alignment: center;
+                    Text {
+                        text: "No instances found";
+                        color: Theme.text;
+                        font-size: 21px;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                    }
+                    Text {
+                        text: "Point ElyPrismLauncher at a Prism data folder with --dir PATH to load instances, accounts and settings.";
+                        color: Theme.dim-text;
+                        font-size: 13px;
+                        horizontal-alignment: center;
+                        wrap: word-wrap;
+                    }
+                }
+
+                if (root.groups.length > 0): scroll := ScrollView {
+                    viewport-height: content.preferred-height;
+                    content := VerticalLayout {
+                        width: scroll.visible-width;
+                        padding: 10px;
+                        spacing: 6px;
+                        alignment: start;
+
+                        for group[g] in root.groups: VerticalLayout {
+                            spacing: 4px;
+
+                            HorizontalLayout {
+                                spacing: 8px;
+                                padding-top: 6px;
+                                padding-bottom: 2px;
+                                Text {
+                                    text: "▾ " + group.name;
+                                    color: Theme.dim-text;
+                                    font-size: 12px;
+                                    font-weight: 700;
+                                    vertical-alignment: center;
+                                }
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                    Rectangle {
+                                        height: 1px;
+                                        y: parent.height / 2;
+                                        background: Theme.bar-border;
+                                    }
+                                }
+                            }
+
+                            InstanceGrid {
+                                instances: group.instances;
+                                selected-index: root.selected-index;
+                                select(index) => {
+                                    root.selected-index = index;
+                                    root.instance-selected(index);
+                                }
+                                activate(index) => {
+                                    root.selected-index = index;
+                                    root.instance-selected(index);
+                                    root.launch-requested(index);
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
             Rectangle {
-                background: #eceff4;
-                if (root.instances.length == 0): VerticalLayout {
-                    padding: 32px;
-                    alignment: center;
-                    Text { text: "No Prism instances found"; color: #2e3440; font-size: 22px; font-weight: 700; }
-                    Text {
-                        text: "Point ElyPrismLauncher at an existing Prism data folder to load instances, accounts and settings.";
-                        color: #4c566a; font-size: 14px; wrap: word-wrap;
-                    }
-                }
-                if (root.instances.length > 0): ListView {
-                    for instance[i] in root.instances: Rectangle {
-                        height: 78px;
-                        background: Math.mod(i, 2) == 0 ? #f8f9fb : #ffffff;
-                        HorizontalLayout {
-                            padding-left: 18px; padding-right: 18px; spacing: 14px; alignment: center;
-                            Rectangle {
-                                width: 44px; height: 44px; border-radius: 8px; background: #5e81ac;
-                                Text {
-                                    text: instance.icon == "" ? "MC" : instance.icon;
-                                    color: white; font-size: 12px; font-weight: 700;
-                                    horizontal-alignment: center; vertical-alignment: center;
-                                }
-                            }
-                            VerticalLayout {
-                                spacing: 4px; horizontal-stretch: 1;
-                                Text { text: instance.name; color: #2e3440; font-size: 17px; font-weight: 700; }
-                                Text {
-                                    text: (instance.group == "" ? "Ungrouped" : instance.group) + "  •  " + (instance.minecraft_version == "" ? "unknown version" : instance.minecraft_version);
-                                    color: #5c6573; font-size: 12px;
-                                }
-                                Text { text: instance.path; color: #8a93a3; font-size: 11px; }
-                            }
-                            Button { text: "Folder"; clicked => { root.open-folder-requested(i); } }
-                            Button { text: "Launch"; clicked => { root.launch-requested(i); } }
+                width: 1px;
+                background: Theme.bar-border;
+            }
+
+            // Instance toolbar (Prism keeps this one docked on the right)
+            Rectangle {
+                width: 168px;
+                background: Theme.bar-bg;
+                VerticalLayout {
+                    padding: 6px;
+                    spacing: 2px;
+                    alignment: start;
+
+                    ToolAction {
+                        glyph: "▶";
+                        label: "Launch";
+                        wide: true;
+                        action-enabled: root.has-selection;
+                        clicked => {
+                            root.launch-requested(root.selected-index);
                         }
                     }
+                    ToolAction {
+                        glyph: "■";
+                        label: "Kill";
+                        wide: true;
+                        action-enabled: root.has-selection;
+                        clicked => {
+                            root.action-requested("Killing a running instance");
+                        }
+                    }
+                    Rectangle {
+                        height: 7px;
+                    }
+                    ToolAction {
+                        glyph: "✎";
+                        label: "Edit";
+                        wide: true;
+                        action-enabled: root.has-selection;
+                        clicked => {
+                            root.action-requested("The instance editor");
+                        }
+                    }
+                    ToolAction {
+                        glyph: "🏷";
+                        label: "Change Group";
+                        wide: true;
+                        action-enabled: root.has-selection;
+                        clicked => {
+                            root.action-requested("Changing groups");
+                        }
+                    }
+                    ToolAction {
+                        glyph: "🗀";
+                        label: "Folder";
+                        wide: true;
+                        action-enabled: root.has-selection;
+                        clicked => {
+                            root.open-folder-requested(root.selected-index);
+                        }
+                    }
+                    ToolAction {
+                        glyph: "⤓";
+                        label: "Export";
+                        wide: true;
+                        action-enabled: root.has-selection;
+                        clicked => {
+                            root.action-requested("Instance export");
+                        }
+                    }
+                    ToolAction {
+                        glyph: "⧉";
+                        label: "Copy";
+                        wide: true;
+                        action-enabled: root.has-selection;
+                        clicked => {
+                            root.action-requested("Copying an instance");
+                        }
+                    }
+                    ToolAction {
+                        glyph: "✖";
+                        label: "Delete";
+                        wide: true;
+                        action-enabled: root.has-selection;
+                        clicked => {
+                            root.action-requested("Deleting an instance");
+                        }
+                    }
+                    ToolAction {
+                        glyph: "↗";
+                        label: "Create Shortcut";
+                        wide: true;
+                        action-enabled: root.has-selection;
+                        clicked => {
+                            root.action-requested("Shortcut creation");
+                        }
+                    }
+                }
+            }
+        }
+
+        // News toolbar
+        Rectangle {
+            height: 1px;
+            background: Theme.bar-border;
+        }
+        Rectangle {
+            height: 30px;
+            background: Theme.bar-bg;
+            HorizontalLayout {
+                padding-left: 6px;
+                padding-right: 6px;
+                padding-top: 3px;
+                padding-bottom: 3px;
+                alignment: start;
+                ToolAction {
+                    glyph: "✉";
+                    label: "More News...";
+                    clicked => {
+                        root.action-requested("The news feed");
+                    }
+                }
+            }
+        }
+
+        // Status bar
+        Rectangle {
+            height: 24px;
+            background: Theme.bar-bg;
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 10px;
+                spacing: 12px;
+                Text {
+                    text: root.status-text;
+                    color: Theme.text;
+                    font-size: 12px;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+                Text {
+                    text: root.launcher-root;
+                    color: Theme.dim-text;
+                    font-size: 11px;
+                    vertical-alignment: center;
+                    horizontal-alignment: right;
+                    overflow: elide;
                 }
             }
         }
@@ -121,7 +598,13 @@ export component AppWindow inherits Window {
     if (root.login-visible): Rectangle {
         background: #00000088;
         // Backdrop: clicking outside the card dismisses the dialog.
-        TouchArea { clicked => { if (!root.login-busy) { root.close-login-requested(); } } }
+        TouchArea {
+            clicked => {
+                if (!root.login-busy) {
+                    root.close-login-requested();
+                }
+            }
+        }
 
         Rectangle {
             width: 430px;
@@ -135,19 +618,37 @@ export component AppWindow inherits Window {
 
             // Swallows clicks inside the card so they do not reach the backdrop
             // and close the dialog while the user is typing.
-            TouchArea {}
+            TouchArea { }
 
             VerticalLayout {
                 padding: 26px;
                 spacing: 10px;
-                Text { text: "Sign in with Ely.by"; color: #2e3440; font-size: 23px; font-weight: 700; }
+                Text {
+                    text: "Sign in with Ely.by";
+                    color: Theme.text;
+                    font-size: 23px;
+                    font-weight: 700;
+                }
                 Text {
                     text: "Your password is sent only to authserver.ely.by and is never saved.";
-                    color: #5c6573; font-size: 13px; wrap: word-wrap;
+                    color: Theme.dim-text;
+                    font-size: 13px;
+                    wrap: word-wrap;
                 }
-                Text { text: "Username or email"; color: #2e3440; font-size: 13px; }
-                username-input := LineEdit { enabled: !root.login-busy; placeholder-text: "Ely.by username or email"; }
-                Text { text: "Password"; color: #2e3440; font-size: 13px; }
+                Text {
+                    text: "Username or email";
+                    color: Theme.text;
+                    font-size: 13px;
+                }
+                username-input := LineEdit {
+                    enabled: !root.login-busy;
+                    placeholder-text: "Ely.by username or email";
+                }
+                Text {
+                    text: "Password";
+                    color: Theme.text;
+                    font-size: 13px;
+                }
                 // The ids end in "-input" on purpose: an element named `password`
                 // shadows the `password` enum value of InputType.
                 password-input := LineEdit {
@@ -155,15 +656,23 @@ export component AppWindow inherits Window {
                     input-type: InputType.password;
                     text <=> root.login-password;
                     placeholder-text: "Password";
-                    accepted => { root.ely-login-requested(username-input.text, password-input.text, totp-input.text); }
+                    accepted => {
+                        root.ely-login-requested(username-input.text, password-input.text, totp-input.text);
+                    }
                 }
-                Text { text: "Two-factor code (only if enabled)"; color: #2e3440; font-size: 13px; }
+                Text {
+                    text: "Two-factor code (only if enabled)";
+                    color: Theme.text;
+                    font-size: 13px;
+                }
                 totp-input := LineEdit {
                     enabled: !root.login-busy;
                     input-type: InputType.number;
                     text <=> root.login-totp;
                     placeholder-text: "123456";
-                    accepted => { root.ely-login-requested(username-input.text, password-input.text, totp-input.text); }
+                    accepted => {
+                        root.ely-login-requested(username-input.text, password-input.text, totp-input.text);
+                    }
                 }
                 Text {
                     text: root.login-error;
@@ -174,12 +683,22 @@ export component AppWindow inherits Window {
                 }
                 HorizontalLayout {
                     spacing: 10px;
-                    Rectangle { horizontal-stretch: 1; }
-                    Button { text: "Cancel"; enabled: !root.login-busy; clicked => { root.close-login-requested(); } }
+                    Rectangle {
+                        horizontal-stretch: 1;
+                    }
+                    Button {
+                        text: "Cancel";
+                        enabled: !root.login-busy;
+                        clicked => {
+                            root.close-login-requested();
+                        }
+                    }
                     Button {
                         text: root.login-busy ? "Signing in…" : "Sign in";
                         enabled: !root.login-busy && username-input.text != "" && password-input.text != "";
-                        clicked => { root.ely-login-requested(username-input.text, password-input.text, totp-input.text); }
+                        clicked => {
+                            root.ely-login-requested(username-input.text, password-input.text, totp-input.text);
+                        }
                     }
                 }
             }
