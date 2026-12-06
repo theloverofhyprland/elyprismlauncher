@@ -4,6 +4,7 @@ use anyhow::Result;
 use slint::{ModelRc, VecModel};
 use std::path::Path;
 use std::rc::Rc;
+use zeroize::Zeroizing;
 
 mod ely_auth;
 mod prism_data;
@@ -16,6 +17,7 @@ fn main() -> Result<()> {
     let root = prism_paths::detect_launcher_root()?;
     let state = prism_data::load_fast(&root)?;
     let ely_accounts = ely_auth::load_sessions(&root).unwrap_or_default();
+    let active_ely_account = ely_auth::load_active_session(&root).unwrap_or_default();
 
     let ui = AppWindow::new()?;
     ui.set_launcher_root(root.display().to_string().into());
@@ -34,8 +36,7 @@ fn main() -> Result<()> {
 
     ui.set_instances(ModelRc::from(Rc::new(VecModel::from(instances))));
     ui.set_account_text(
-        ely_accounts
-            .first()
+        active_ely_account
             .map(|account| format!("Ely.by: {}", account.selected_profile.name))
             .unwrap_or_else(|| "No Ely.by account".into())
             .into(),
@@ -55,10 +56,12 @@ fn main() -> Result<()> {
         let state = Rc::clone(&state);
         let weak = ui.as_weak();
         ui.on_launch_requested(move |index| {
-            if let Some(instance) = state.instances.get(index as usize) {
-                if let Some(ui) = weak.upgrade() {
-                    ui.set_status_text(format!("Launch support is not implemented yet: {}", instance.name).into());
-                }
+            if let Some(instance) = state.instances.get(index as usize)
+                && let Some(ui) = weak.upgrade()
+            {
+                ui.set_status_text(
+                    format!("Launch support is not implemented yet: {}", instance.name).into(),
+                );
             }
         });
     }
@@ -85,11 +88,12 @@ fn main() -> Result<()> {
     {
         let weak = ui.as_weak();
         ui.on_close_login_requested(move || {
-            if let Some(ui) = weak.upgrade() {
-                if !ui.get_login_busy() {
-                    ui.set_login_visible(false);
-                    ui.set_login_password("".into());
-                }
+            if let Some(ui) = weak.upgrade()
+                && !ui.get_login_busy()
+            {
+                ui.set_login_visible(false);
+                ui.set_login_password("".into());
+                ui.set_login_totp("".into());
             }
         });
     }
@@ -97,9 +101,10 @@ fn main() -> Result<()> {
     {
         let root = root.clone();
         let weak = ui.as_weak();
-        ui.on_ely_login_requested(move |username, password| {
+        ui.on_ely_login_requested(move |username, password, totp| {
             let username = username.to_string();
-            let password = password.to_string();
+            let password = Zeroizing::new(password.to_string());
+            let totp = Zeroizing::new(totp.to_string());
             if let Some(ui) = weak.upgrade() {
                 ui.set_login_busy(true);
                 ui.set_login_error("".into());
@@ -109,15 +114,17 @@ fn main() -> Result<()> {
             let root = root.clone();
             let weak = weak.clone();
             std::thread::spawn(move || {
-                let result = ely_auth::authenticate(&root, &username, &password);
-                slint::invoke_from_event_loop(move || {
+                let result = ely_auth::authenticate(&root, &username, &password, &totp);
+                let _ = slint::invoke_from_event_loop(move || {
                     if let Some(ui) = weak.upgrade() {
                         ui.set_login_busy(false);
                         ui.set_login_password("".into());
+                        ui.set_login_totp("".into());
                         match result {
                             Ok(session) => {
-                                ui.set_account_text(format!("Ely.by: {}", session.selected_profile.name).into());
-                                ui.set_status_text(format!("Signed in as {}", session.selected_profile.name).into());
+                                let player = session.selected_profile.name;
+                                ui.set_account_text(format!("Ely.by: {player}").into());
+                                ui.set_status_text(format!("Signed in as {player}").into());
                                 ui.set_login_visible(false);
                             }
                             Err(error) => {
@@ -126,8 +133,7 @@ fn main() -> Result<()> {
                             }
                         }
                     }
-                })
-                .ok();
+                });
             });
         });
     }
