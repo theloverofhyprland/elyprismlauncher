@@ -1,3 +1,10 @@
+//! Read-only loading of existing PrismLauncher data.
+//!
+//! Several parsed fields (launcher settings, full account records) are not read
+//! by the prototype UI yet but are part of the data model the later editor and
+//! launch stages will consume, so dead-code is allowed deliberately here.
+#![allow(dead_code)]
+
 use anyhow::{Context, Result};
 use serde::Deserialize;
 use std::collections::{BTreeMap, HashSet};
@@ -120,7 +127,11 @@ fn read_instances(root: &Path, settings: &BTreeMap<String, String>) -> Result<Ve
     dirs.push(resolve_path(root, primary));
 
     if let Some(additional) = settings.get("AdditionalInstanceDirs") {
-        dirs.extend(parse_additional_dirs(additional).iter().map(|path| resolve_path(root, path)));
+        dirs.extend(
+            parse_additional_dirs(additional)
+                .iter()
+                .map(|path| resolve_path(root, path)),
+        );
     }
 
     let mut instances = Vec::new();
