@@ -278,7 +278,11 @@ fn initials(name: &str) -> String {
             out.extend(first.to_uppercase());
         }
     }
-    if out.is_empty() { "MC".to_string() } else { out }
+    if out.is_empty() {
+        "MC".to_string()
+    } else {
+        out
+    }
 }
 
 fn open_folder(path: &Path) {
@@ -297,7 +301,7 @@ mod tests {
     use super::initials;
 
     #[test]
-] fn builds_initials_from_name() {
+    fn builds_initials_from_name() {
         assert_eq!(initials("Fabric 1.21"), "F1");
         assert_eq!(initials("survival"), "S");
         assert_eq!(initials("   "), "MC");
