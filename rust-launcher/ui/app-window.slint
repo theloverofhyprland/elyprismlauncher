@@ -146,22 +146,24 @@ export component AppWindow inherits Window {
                     color: #5c6573; font-size: 13px; wrap: word-wrap;
                 }
                 Text { text: "Username or email"; color: #2e3440; font-size: 13px; }
-                username := LineEdit { enabled: !root.login-busy; placeholder-text: "Ely.by username or email"; }
+                username-input := LineEdit { enabled: !root.login-busy; placeholder-text: "Ely.by username or email"; }
                 Text { text: "Password"; color: #2e3440; font-size: 13px; }
-                password := LineEdit {
+                // The ids end in "-input" on purpose: an element named `password`
+                // shadows the `password` enum value of InputType.
+                password-input := LineEdit {
                     enabled: !root.login-busy;
-                    input-type: password;
+                    input-type: InputType.password;
                     text <=> root.login-password;
                     placeholder-text: "Password";
-                    accepted => { root.ely-login-requested(username.text, password.text, totp.text); }
+                    accepted => { root.ely-login-requested(username-input.text, password-input.text, totp-input.text); }
                 }
                 Text { text: "Two-factor code (only if enabled)"; color: #2e3440; font-size: 13px; }
-                totp := LineEdit {
+                totp-input := LineEdit {
                     enabled: !root.login-busy;
-                    input-type: number;
+                    input-type: InputType.number;
                     text <=> root.login-totp;
                     placeholder-text: "123456";
-                    accepted => { root.ely-login-requested(username.text, password.text, totp.text); }
+                    accepted => { root.ely-login-requested(username-input.text, password-input.text, totp-input.text); }
                 }
                 Text {
                     text: root.login-error;
@@ -176,8 +178,8 @@ export component AppWindow inherits Window {
                     Button { text: "Cancel"; enabled: !root.login-busy; clicked => { root.close-login-requested(); } }
                     Button {
                         text: root.login-busy ? "Signing in…" : "Sign in";
-                        enabled: !root.login-busy && username.text != "" && password.text != "";
-                        clicked => { root.ely-login-requested(username.text, password.text, totp.text); }
+                        enabled: !root.login-busy && username-input.text != "" && password-input.text != "";
+                        clicked => { root.ely-login-requested(username-input.text, password-input.text, totp-input.text); }
                     }
                 }
             }
