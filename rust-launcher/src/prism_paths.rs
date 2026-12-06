@@ -62,18 +62,7 @@ fn looks_like_prism_root(path: &Path) -> bool {
 }
 
 fn platform_default_root() -> Option<PathBuf> {
-    #[cfg(target_os = "windows")]
-    {
-        let roaming = dirs::data_dir()?;
-        let candidates = [
-            roaming.join("PrismLauncher"),
-            roaming.join("prismlauncher"),
-            roaming.join("ElyPrismLauncher"),
-        ];
-        return candidates.into_iter().find(|path| looks_like_prism_root(path));
-    }
-
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "windows", target_os = "macos"))]
     {
         let data = dirs::data_dir()?;
         let candidates = [
@@ -86,21 +75,18 @@ fn platform_default_root() -> Option<PathBuf> {
 
     #[cfg(all(unix, not(target_os = "macos")))]
     {
-        let data = dirs::data_dir()?;
-        let home = dirs::home_dir();
-        let mut candidates = vec![
-            data.join("PrismLauncher"),
-            data.join("prismlauncher"),
-            data.join("ElyPrismLauncher"),
-            // Official Flatpak location.
-            data.join("PrismLauncher"),
-        ];
-        if let Some(home) = home {
+        // dirs::data_dir() is $XDG_DATA_HOME or ~/.local/share.
+        let mut candidates = Vec::new();
+        if let Some(data) = dirs::data_dir() {
             candidates.extend([
-                home.join(".local/share/PrismLauncher"),
-                home.join(".local/share/prismlauncher"),
-                home.join(".var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher"),
+                data.join("PrismLauncher"),
+                data.join("prismlauncher"),
+                data.join("ElyPrismLauncher"),
             ]);
+        }
+        // Official Flatpak build keeps its data inside the sandbox.
+        if let Some(home) = dirs::home_dir() {
+            candidates.push(home.join(".var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher"));
         }
         return candidates.into_iter().find(|path| looks_like_prism_root(path));
     }
