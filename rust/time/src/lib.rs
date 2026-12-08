@@ -46,7 +46,8 @@ pub fn human_readable_duration(duration: f64, precision: i32) -> String {
     let neg = duration < 0.0;
     let duration = if neg { -duration } else { duration };
 
-    let millis_total = (duration * 1000.0).round() as i64;
+    // `std::chrono::duration_cast<milliseconds>` truncates; it does not round.
+    let millis_total = (duration * 1000.0) as i64;
     let days = millis_total / 86_400_000;
     let hours = (millis_total % 86_400_000) / 3_600_000;
     let minutes = (millis_total % 3_600_000) / 60_000;
@@ -89,7 +90,9 @@ pub fn human_readable_duration(duration: f64, precision: i32) -> String {
         if space_before_millis {
             out.push(' ');
         }
-        out.push_str(&format!("{:.*}ms", precision.max(0) as usize, millis as f64));
+        // The C++ code streams `msc` as an integer; QTextStream precision does not
+        // add decimal places to integer output.
+        out.push_str(&format!("{millis}ms"));
     }
 
     out
@@ -128,7 +131,10 @@ mod tests {
 
     #[test]
     fn human_readable_precision_and_negative() {
-        assert_eq!(human_readable_duration(1.056, 1), " 1s 56.0ms");
+        assert_eq!(human_readable_duration(1.056, 1), " 1s 56ms");
+        // C++ duration_cast truncates fractional milliseconds rather than rounding.
+        assert_eq!(human_readable_duration(1.9999, 3), " 1s 999ms");
+        assert_eq!(human_readable_duration(0.0006, 3), "0ms");
         // the minutes field is padded to width 2, hence the space after '-'
         assert_eq!(human_readable_duration(-61.0, 0), "- 1m  1s");
     }
