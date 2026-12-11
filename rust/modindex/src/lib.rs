@@ -330,6 +330,33 @@ impl IndexedVersion {
     }
 }
 
+/// Mirrors `struct ModpackAuthor`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ModpackAuthor {
+    pub name: String,
+    pub url: String,
+}
+
+/// Mirrors `struct DonationData`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct DonationData {
+    pub id: String,
+    pub platform: String,
+    pub url: String,
+}
+
+/// Mirrors `struct ExtraPackData`.
+#[derive(Debug, Clone, Default)]
+pub struct ExtraPackData {
+    pub donate: Vec<DonationData>,
+    pub issues_url: String,
+    pub source_url: String,
+    pub wiki_url: String,
+    pub discord_url: String,
+    pub status: String,
+    pub body: String,
+}
+
 /// Mirrors `struct IndexedPack`.
 #[derive(Debug, Clone, Default)]
 pub struct IndexedPack {
@@ -338,6 +365,7 @@ pub struct IndexedPack {
     pub name: String,
     pub slug: String,
     pub description: String,
+    pub authors: Vec<ModpackAuthor>,
     pub logo_name: String,
     pub logo_url: String,
     pub website_url: String,
@@ -345,6 +373,7 @@ pub struct IndexedPack {
     pub versions_loaded: bool,
     pub versions: Vec<IndexedVersion>,
     pub extra_data_loaded: bool,
+    pub extra_data: ExtraPackData,
     // For internal use, not provided by APIs
 }
 
