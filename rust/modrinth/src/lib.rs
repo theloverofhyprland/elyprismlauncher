@@ -263,3 +263,5 @@ fn _unused(v: Value) -> Value {
 
 // re-exports for the model types used most often
 pub use ely_modindex::{get_mod_loader_as_string as loader_to_string, IndexedVersionType as VersionType};
+
+pub mod check_update;
