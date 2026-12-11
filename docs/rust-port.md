@@ -7,17 +7,23 @@ testable and buildable without Qt.
 ## Status snapshot (auto-derive: crates count × coverage)
 
 - C++ sources (excl. `libraries/`): **833 files, ~121k lines**
-- Ported files: ~75 of 833 (~9%); crates in `rust/`: 45
+- Ported files: ~78 of 833 (~9%); crates in `rust/`: 50
 - Test suite: `scripts/run_port_tests.sh` (runs all `rust/` crates in WSL Debian)
-- Phase 2 is nearly complete: remaining are only the network-glue files
-  (`EnsureMetadataTask.cpp` — largely task machinery, likely Phase 3)
+- **Phase 2 complete** — batch run: 93 test binaries, 266 passed, 0 failed.
+  Last crate: `ensuremetadata` (EnsureMetadataTask response handling;
+  hashing/NetJob/update-task machinery stays in C++)
+- Next: Phase 3 (UI) — blocked on the cxx-qt toolchain: `rust/shaderpackmodel`
+  does not compile with crates.io cxx 1.0.206 (`include!` in bridge macros);
+  hypothesis `cxx = "=1.0.176"` + cxx-qt workspace lock — untested
 - Notable preserved quirks this round: MD4 RFC-1320 printed vectors are
   typos (verified against OpenSSL); CF murmur2 filters tab/LF/CR/space;
   `registerOverride` forbids same-id duplicates so wrapped settings live in
   the foreign (global) object; Flame `getLatestVersion` noLoader fallback
   wins only when newer AND exactly two map entries; a parse error in
   `getProjectVersions` returns the partial list UNSORTED; `readOverrides`
-  always appends a trailing empty entry
+  always appends a trailing empty entry; `toPlainTXT` has no emptiness
+  check on FileName (empty parens are faithful); `updateMetadata` mutates
+  the version inside `m_tempVersions` in place
 
 ## Phases
 
