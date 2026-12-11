@@ -8,7 +8,8 @@
 //! shape as `loadVersionKeeps` (base/target per entry).
 
 use ely_json::{
-    require_array, require_in_object, require_integer, require_object, require_string, Result as JsonResult,
+    get_bool, get_str, require_array, require_bool, require_in_object, require_integer, require_object,
+    require_string, Result as JsonResult,
 };
 use serde_json::{Map, Value};
 
@@ -388,4 +389,212 @@ pub fn load_version(v: &mut PackVersion, obj: &Map<String, Value>) -> JsonResult
         load_version_deletes(&mut v.deletes, deletes)?;
     }
     Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// ATLShareCode.cpp
+// ---------------------------------------------------------------------------
+
+/// Mirrors `struct ATLauncher::ShareCodeMod`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ShareCodeMod {
+    pub selected: bool,
+    pub name: String,
+}
+
+/// Mirrors `struct ATLauncher::ShareCode`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ShareCode {
+    pub pack: String,
+    pub version: String,
+    pub mods: Vec<ShareCodeMod>,
+}
+
+/// Mirrors `struct ATLauncher::ShareCodeResponse`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ShareCodeResponse {
+    pub error: bool,
+    pub code: i64,
+    /// present only when the JSON carried a non-null "message"
+    pub message: Option<String>,
+    pub data: ShareCode,
+}
+
+fn load_share_code_mod(m: &mut ShareCodeMod, obj: &Map<String, Value>) -> JsonResult<()> {
+    m.selected = require_bool(require_in_object(obj, "selected", "__placeholder__")?, "Value")?;
+    m.name = require_string(require_in_object(obj, "name", "__placeholder__")?, "Value")?.to_string();
+    Ok(())
+}
+
+fn load_share_code(c: &mut ShareCode, obj: &Map<String, Value>) -> JsonResult<()> {
+    c.pack = require_string(require_in_object(obj, "pack", "__placeholder__")?, "Value")?.to_string();
+    c.version =
+        require_string(require_in_object(obj, "version", "__placeholder__")?, "Value")?.to_string();
+    let mods = require_object(require_in_object(obj, "mods", "__placeholder__")?, "Value")?;
+    let optional = require_array(require_in_object(mods, "optional", "__placeholder__")?, "Value")?;
+    for mod_raw in optional {
+        let mod_obj = require_object(mod_raw, "Value")?;
+        let mut m = ShareCodeMod::default();
+        load_share_code_mod(&mut m, mod_obj)?;
+        c.mods.push(m);
+    }
+    Ok(())
+}
+
+/// Mirrors `ATLauncher::loadShareCodeResponse(r, obj)`: `message` is read
+/// only when present and non-null; `data` only when `error` is false.
+pub fn load_share_code_response(r: &mut ShareCodeResponse, obj: &Map<String, Value>) -> JsonResult<()> {
+    r.error = require_bool(require_in_object(obj, "error", "__placeholder__")?, "Value")?;
+    r.code = require_integer(require_in_object(obj, "code", "__placeholder__")?, "Value")?;
+    let message = ely_json::get_value(obj, "message");
+    if message != &Value::Null && obj.contains_key("message") {
+        r.message =
+            Some(require_string(require_in_object(obj, "message", "__placeholder__")?, "Value")?.to_string());
+    }
+    if !r.error {
+        let data_raw = require_object(require_in_object(obj, "data", "__placeholder__")?, "Value")?;
+        load_share_code(&mut r.data, data_raw)?;
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// ATLPackIndex.cpp
+// ---------------------------------------------------------------------------
+
+/// Mirrors `enum class ATLauncher::PackType`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PackType {
+    #[default]
+    Public,
+    Private,
+}
+
+/// Mirrors `struct ATLauncher::IndexedVersion`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct IndexedVersion {
+    pub version: String,
+    pub minecraft: String,
+}
+
+/// Mirrors `struct ATLauncher::IndexedPack`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct IndexedPack {
+    pub id: i64,
+    pub position: i64,
+    pub name: String,
+    pub pack_type: PackType,
+    pub versions: Vec<IndexedVersion>,
+    pub system: bool,
+    pub description: String,
+    pub safe_name: String,
+}
+
+fn load_indexed_version(v: &mut IndexedVersion, obj: &Map<String, Value>) -> JsonResult<()> {
+    v.version =
+        require_string(require_in_object(obj, "version", "__placeholder__")?, "Value")?.to_string();
+    v.minecraft =
+        require_string(require_in_object(obj, "minecraft", "__placeholder__")?, "Value")?.to_string();
+    Ok(())
+}
+
+/// Mirrors `ATLauncher::loadIndexedPack(m, obj)`; `safeName` strips every
+/// non-`[A-Za-z0-9]` char, lowercases and appends ".png".
+pub fn load_indexed_pack(m: &mut IndexedPack, obj: &Map<String, Value>) -> JsonResult<()> {
+    m.id = require_integer(require_in_object(obj, "id", "__placeholder__")?, "Value")?;
+    m.position = require_integer(require_in_object(obj, "position", "__placeholder__")?, "Value")?;
+    let name = require_string(require_in_object(obj, "name", "__placeholder__")?, "Value")?.to_string();
+    m.name = name.clone();
+    m.pack_type = if require_string(require_in_object(obj, "type", "__placeholder__")?, "Value")? == "private" {
+        PackType::Private
+    } else {
+        PackType::Public
+    };
+    for version_raw in require_array(require_in_object(obj, "versions", "__placeholder__")?, "Value")? {
+        let version_obj = require_object(version_raw, "Value")?;
+        let mut version = IndexedVersion::default();
+        load_indexed_version(&mut version, version_obj)?;
+        m.versions.push(version);
+    }
+    // m.system = obj["system"].toBool(); m.description = toString("")
+    m.system = ely_json::get_bool(obj, "system");
+    m.description = ely_json::get_str(obj, "description").to_string();
+    m.safe_name = format!(
+        "{}.png",
+        name.chars().filter(|c| c.is_ascii_alphanumeric()).map(|c| c.to_ascii_lowercase()).collect::<String>()
+    );
+    Ok(())
+}
+
+#[cfg(test)]
+mod atl_extra_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn share_code_response_success() {
+        let obj = json!({
+            "error": false, "code": 200,
+            "data": {"pack": "pack", "version": "1.0", "mods": {"optional": [
+                {"selected": true, "name": "Optifine"}
+            ]}}
+        });
+        let mut r = ShareCodeResponse::default();
+        load_share_code_response(&mut r, obj.as_object().unwrap()).unwrap();
+        assert!(!r.error);
+        assert_eq!(r.code, 200);
+        assert_eq!(r.data.pack, "pack");
+        assert_eq!(r.data.mods[0].name, "Optifine");
+        assert!(r.data.mods[0].selected);
+    }
+
+    #[test]
+    fn share_code_error_has_no_data_and_message_optional() {
+        let obj = json!({"error": true, "code": 404});
+        let mut r = ShareCodeResponse::default();
+        load_share_code_response(&mut r, obj.as_object().unwrap()).unwrap();
+        assert!(r.error);
+        assert!(r.message.is_none());
+        assert_eq!(r.data, ShareCode::default());
+        // with message
+        let obj = json!({"error": true, "code": 404, "message": "not found"});
+        let mut r = ShareCodeResponse::default();
+        load_share_code_response(&mut r, obj.as_object().unwrap()).unwrap();
+        assert_eq!(r.message.as_deref(), Some("not found"));
+        // null message is skipped too
+        let obj = json!({"error": true, "code": 404, "message": null});
+        let mut r = ShareCodeResponse::default();
+        load_share_code_response(&mut r, obj.as_object().unwrap()).unwrap();
+        assert!(r.message.is_none());
+    }
+
+    #[test]
+    fn indexed_pack_safe_name_and_type() {
+        let obj = json!({
+            "id": 1, "position": 2, "name": "The 7 Hour Pack!", "type": "private",
+            "versions": [{"version": "v1", "minecraft": "1.7.10"}],
+            "system": true, "description": "d"
+        });
+        let mut p = IndexedPack::default();
+        load_indexed_pack(&mut p, obj.as_object().unwrap()).unwrap();
+        assert_eq!(p.pack_type, PackType::Private);
+        assert_eq!(p.safe_name, "the7hourpack.png");
+        assert!(p.system);
+        assert_eq!(p.versions[0].minecraft, "1.7.10");
+        // public fallback
+        let mut obj2 = obj.clone();
+        obj2["type"] = json!("public");
+        let mut p = IndexedPack::default();
+        load_indexed_pack(&mut p, obj2.as_object().unwrap()).unwrap();
+        assert_eq!(p.pack_type, PackType::Public);
+    }
+
+    #[test]
+    fn indexed_pack_soft_fields() {
+        let obj = json!({"id": 1, "position": 0, "name": "N", "type": "public", "versions": []});
+        let mut p = IndexedPack::default();
+        load_indexed_pack(&mut p, obj.as_object().unwrap()).unwrap();
+        assert!(!p.system);
+        assert_eq!(p.description, "");
+    }
 }
