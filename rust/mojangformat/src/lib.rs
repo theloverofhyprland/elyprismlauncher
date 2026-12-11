@@ -46,8 +46,8 @@ pub struct OsRule {
 /// Mirrors `class Rule`.
 #[derive(Debug, Clone, Default)]
 pub struct Rule {
-    action: Option<Action>,
-    os: Option<OsRule>,
+    pub action: Option<Action>,
+    pub os: Option<OsRule>,
 }
 
 impl Rule {
@@ -220,7 +220,9 @@ pub enum ProblemSeverity {
 /// Mirrors the `ProblemContainer` addProblem accumulation.
 pub type Problems = Vec<(ProblemSeverity, String)>;
 
-/// Mirrors `class Library` — the fields the Mojang format touches.
+/// Mirrors `class Library` — the fields the Mojang format touches plus the
+/// runtime fields set by the OneSix format (hint/filename/displayname);
+/// the Mojang JSON reader never fills those (they stay empty).
 #[derive(Debug, Clone, Default)]
 pub struct Library {
     pub name: GradleSpecifier,
@@ -231,6 +233,12 @@ pub struct Library {
     pub rules: Vec<Rule>,
     pub apply_rules: bool,
     pub mojang_downloads: Option<MojangLibraryDownloadInfo>,
+    // runtime fields (OneSix format / launcher-set)
+    pub hint: String,
+    pub absolute_url: String,
+    pub filename_override: String,
+    pub displayname: String,
+    pub storage_prefix: String,
 }
 
 impl Library {

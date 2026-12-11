@@ -1,0 +1,14 @@
+[package]
+name = "ely_library"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+description = "Rust port of launcher/minecraft/Library.cpp and launcher/RuntimeContext.h"
+
+[dependencies]
+ely_mojangformat = { path = "../mojangformat" }
+ely_gradlespecifier = { path = "../gradlespecifier" }
+ely_filesystem = { path = "../filesystem" }
+
+[lib]
+name = "ely_library"
