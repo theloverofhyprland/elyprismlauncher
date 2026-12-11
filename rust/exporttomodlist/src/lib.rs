@@ -304,7 +304,9 @@ mod tests {
     fn plain_and_empty_fields_skipped() {
         let m = ModInfo { name: "X".into(), ..Default::default() };
         let out = to_plain_txt(&[m], extra::URL | extra::VERSION | extra::AUTHORS | extra::FILE_NAME);
-        assert_eq!(out, "X"); // nothing appended for empty values
+        // URL/Version/Authors are skipped when empty, but FileName has no
+        // emptiness check in the C++ — the empty parens stay
+        assert_eq!(out, "X ()");
     }
 
     #[test]
