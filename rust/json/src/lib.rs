@@ -32,6 +32,35 @@ fn err(what: &str, msg: &str) -> JsonError {
     JsonError(format!("{what}: {msg}"))
 }
 
+/// Qt-semantics accessors: `QJsonObject["missing"]` yields an undefined
+/// QJsonValue (no panic), while `serde_json::Map` indexing panics. These
+/// helpers restore the Qt behavior for ports.
+pub fn get_value<'a>(obj: &'a Map<String, Value>, key: &str) -> &'a Value {
+    obj.get(key).unwrap_or(&Value::Null)
+}
+
+pub fn get_str<'a>(obj: &'a Map<String, Value>, key: &str) -> &'a str {
+    get_value(obj, key).as_str().unwrap_or("")
+}
+
+pub fn get_bool(obj: &Map<String, Value>, key: &str) -> bool {
+    get_value(obj, key).as_bool().unwrap_or(false)
+}
+
+/// Same Qt semantics, but for a `&Value` that holds an object (nested
+/// access like `obj["links"]["websiteUrl"]`).
+pub fn get_value_in<'a>(value: &'a Value, key: &str) -> &'a Value {
+    value.get(key).unwrap_or(&Value::Null)
+}
+
+pub fn get_str_in<'a>(value: &'a Value, key: &str) -> &'a str {
+    get_value_in(value, key).as_str().unwrap_or("")
+}
+
+pub fn get_bool_in(value: &Value, key: &str) -> bool {
+    get_value_in(value, key).as_bool().unwrap_or(false)
+}
+
 /// Mirrors `QJsonDocument requireDocument(const QByteArray&, const QString&)`.
 pub fn require_document(data: &[u8], what: &str) -> Result<Value> {
     serde_json::from_slice(data).map_err(|e| err(what, &format!("Error parsing JSON: {e}")))

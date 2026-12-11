@@ -8,7 +8,7 @@
 //! port takes the already-fetched body/changelog as parameters instead.
 
 use ely_filesystem::remove_invalid_path_chars;
-use ely_json::{
+use ely_json::{get_bool, get_str, get_str_in, get_value,
     require_array, require_in_object, require_integer, require_object, require_string, Result as JsonResult,
 };
 use ely_modindex::{
@@ -31,17 +31,17 @@ pub fn load_indexed_pack(pack: &mut IndexedPack, obj: &Map<String, Value>) -> Js
     pack.addon_id = require_integer(require_in_object(obj, "id", "__placeholder__")?, "Value")?.to_string();
     pack.name = require_string(require_in_object(obj, "name", "__placeholder__")?, "Value")?.to_string();
     pack.slug = require_string(require_in_object(obj, "slug", "__placeholder__")?, "Value")?.to_string();
-    pack.website_url = obj["links"]["websiteUrl"].as_str().unwrap_or("").to_string();
-    pack.description = obj["summary"].as_str().unwrap_or("").to_string();
+    pack.website_url = get_value(obj, "links")["websiteUrl"].as_str().unwrap_or("").to_string();
+    pack.description = get_str(obj, "summary").to_string();
 
-    let logo = &obj["logo"];
-    pack.logo_name = logo["title"].as_str().unwrap_or("").to_string();
-    pack.logo_url = logo["thumbnailUrl"].as_str().unwrap_or("").to_string();
+    let logo = &get_value(obj, "logo");
+    pack.logo_name = get_str_in(logo, "title").to_string();
+    pack.logo_url = get_str_in(logo, "thumbnailUrl").to_string();
     if pack.logo_url.is_empty() {
-        pack.logo_url = logo["url"].as_str().unwrap_or("").to_string();
+        pack.logo_url = get_str_in(logo, "url").to_string();
     }
 
-    if let Some(authors) = obj["authors"].as_array() {
+    if let Some(authors) = get_value(obj, "authors").as_array() {
         if !authors.is_empty() {
             pack.authors.clear();
             for author_iter in authors {
@@ -61,11 +61,11 @@ pub fn load_indexed_pack(pack: &mut IndexedPack, obj: &Map<String, Value>) -> Js
 
 /// Mirrors `FlameMod::loadURLs`.
 pub fn load_urls(pack: &mut IndexedPack, obj: &Map<String, Value>) {
-    let links = &obj["links"];
+    let links = &get_value(obj, "links");
     let chop = |s: &str| s.strip_suffix('/').map(str::to_string).unwrap_or_else(|| s.to_string());
-    pack.extra_data.issues_url = chop(links["issuesUrl"].as_str().unwrap_or(""));
-    pack.extra_data.source_url = chop(links["sourceUrl"].as_str().unwrap_or(""));
-    pack.extra_data.wiki_url = chop(links["wikiUrl"].as_str().unwrap_or(""));
+    pack.extra_data.issues_url = chop(get_str_in(links, "issuesUrl"));
+    pack.extra_data.source_url = chop(get_str_in(links, "sourceUrl"));
+    pack.extra_data.wiki_url = chop(get_str_in(links, "wikiUrl"));
     if !pack.extra_data.body.is_empty() {
         pack.extra_data_loaded = true;
     }
@@ -143,7 +143,7 @@ pub fn load_indexed_pack_version(
     file.file_id = require_integer(require_in_object(obj, "id", "__placeholder__")?, "Value")?.to_string();
     file.date = require_string(require_in_object(obj, "fileDate", "__placeholder__")?, "Value")?.to_string();
     file.version = require_string(require_in_object(obj, "displayName", "__placeholder__")?, "Value")?.to_string();
-    file.download_url = obj["downloadUrl"].as_str().unwrap_or("").to_string();
+    file.download_url = get_str(obj, "downloadUrl").to_string();
     let name = require_string(require_in_object(obj, "fileName", "__placeholder__")?, "Value")?;
     file.file_name = remove_invalid_path_chars(name, ' ');
 
@@ -154,10 +154,10 @@ pub fn load_indexed_pack_version(
         _ => IndexedVersionType::Unknown,
     };
 
-    if let Some(hash_list) = obj["hashes"].as_array() {
+    if let Some(hash_list) = get_value(obj, "hashes").as_array() {
         for h in hash_list {
             let hash_entry = h.as_object().cloned().unwrap_or_default();
-            let algo = enum_to_string(hash_entry["algo"].as_i64().unwrap_or(1));
+            let algo = enum_to_string(get_value(&hash_entry, "algo").as_i64().unwrap_or(1));
             if provider_capabilities::hash_type(ResourceProvider::Flame).contains(&algo) {
                 file.hash = require_string(require_in_object(&hash_entry, "value", "__placeholder__")?, "Value")?
                     .to_string();
@@ -167,7 +167,7 @@ pub fn load_indexed_pack_version(
         }
     }
 
-    if let Some(dependencies) = obj["dependencies"].as_array() {
+    if let Some(dependencies) = get_value(obj, "dependencies").as_array() {
         for d in dependencies {
             let dep = d.as_object().cloned().unwrap_or_default();
             let dependency = Dependency {

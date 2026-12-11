@@ -11,7 +11,7 @@
 //!   API string, so filters can match either (C++ `QList<QString>` pair).
 
 use ely_filesystem::remove_invalid_path_chars;
-use ely_json::{
+use ely_json::{get_bool, get_str, get_value,
     require_array, require_bool, require_in_object, require_object, require_string, JsonError, Result as JsonResult,
 };
 use ely_modindex::{
@@ -51,7 +51,7 @@ fn file_suffix(url: &str) -> String {
 
 /// Mirrors `Modrinth::loadIndexedPack`.
 pub fn load_indexed_pack(pack: &mut IndexedPack, obj: &Map<String, Value>) -> JsonResult<()> {
-    pack.addon_id = obj["project_id"].as_str().unwrap_or("").to_string();
+    pack.addon_id = get_str(obj, "project_id").to_string();
     if pack.addon_id.is_empty() {
         pack.addon_id = require_string(require_in_object(obj, "id", "__placeholder__")?, "Value")?.to_string();
     }
@@ -59,17 +59,17 @@ pub fn load_indexed_pack(pack: &mut IndexedPack, obj: &Map<String, Value>) -> Js
     pack.provider = Some(ResourceProvider::Modrinth);
     pack.name = require_string(require_in_object(obj, "title", "__placeholder__")?, "Value")?.to_string();
 
-    pack.slug = obj["slug"].as_str().unwrap_or("").to_string();
+    pack.slug = get_str(obj, "slug").to_string();
     pack.website_url = if !pack.slug.is_empty() {
         format!("https://modrinth.com/mod/{}", pack.slug)
     } else {
         String::new()
     };
 
-    pack.description = obj["description"].as_str().unwrap_or("").to_string();
+    pack.description = get_str(obj, "description").to_string();
 
-    pack.logo_url = obj["icon_url"].as_str().unwrap_or("").to_string();
-    pack.logo_name = format!("{}.{}", obj["slug"].as_str().unwrap_or(""), file_suffix(&pack.logo_url));
+    pack.logo_url = get_str(obj, "icon_url").to_string();
+    pack.logo_name = format!("{}.{}", get_str(obj, "slug"), file_suffix(&pack.logo_url));
 
     if let Some(author) = obj.get("author").and_then(Value::as_str) {
         // Mirrors ModrinthAPI::getAuthorURL
@@ -79,8 +79,8 @@ pub fn load_indexed_pack(pack: &mut IndexedPack, obj: &Map<String, Value>) -> Js
         });
     }
 
-    let client = should_download_on_side(obj["client_side"].as_str().unwrap_or(""));
-    let server = should_download_on_side(obj["server_side"].as_str().unwrap_or(""));
+    let client = should_download_on_side(get_str(obj, "client_side"));
+    let server = should_download_on_side(get_str(obj, "server_side"));
     pack.side = if server && client {
         Side::UniversalSide
     } else if server {
@@ -98,24 +98,24 @@ pub fn load_indexed_pack(pack: &mut IndexedPack, obj: &Map<String, Value>) -> Js
 
 /// Mirrors `Modrinth::loadExtraPackData`.
 pub fn load_extra_pack_data(pack: &mut IndexedPack, obj: &Map<String, Value>) -> JsonResult<()> {
-    pack.extra_data.issues_url = chop_trailing_slash(obj["issues_url"].as_str().unwrap_or(""));
-    pack.extra_data.source_url = chop_trailing_slash(obj["source_url"].as_str().unwrap_or(""));
-    pack.extra_data.wiki_url = chop_trailing_slash(obj["wiki_url"].as_str().unwrap_or(""));
-    pack.extra_data.discord_url = chop_trailing_slash(obj["discord_url"].as_str().unwrap_or(""));
+    pack.extra_data.issues_url = chop_trailing_slash(get_str(obj, "issues_url"));
+    pack.extra_data.source_url = chop_trailing_slash(get_str(obj, "source_url"));
+    pack.extra_data.wiki_url = chop_trailing_slash(get_str(obj, "wiki_url"));
+    pack.extra_data.discord_url = chop_trailing_slash(get_str(obj, "discord_url"));
 
-    if let Some(donations) = obj["donation_urls"].as_array() {
+    if let Some(donations) = get_value(obj, "donation_urls").as_array() {
         for d in donations {
             let d_obj = require_object(d, "Value")?;
             pack.extra_data.donate.push(ely_modindex::DonationData {
-                id: d_obj["id"].as_str().unwrap_or("").to_string(),
-                platform: d_obj["platform"].as_str().unwrap_or("").to_string(),
-                url: d_obj["url"].as_str().unwrap_or("").to_string(),
+                id: get_str(d_obj, "id").to_string(),
+                platform: get_str(d_obj, "platform").to_string(),
+                url: get_str(d_obj, "url").to_string(),
             });
         }
     }
 
-    pack.extra_data.status = obj["status"].as_str().unwrap_or("").to_string();
-    pack.extra_data.body = obj["body"].as_str().unwrap_or("").replace("<br>", "");
+    pack.extra_data.status = get_str(obj, "status").to_string();
+    pack.extra_data.body = get_str(obj, "body").replace("<br>", "");
     pack.extra_data_loaded = true;
     Ok(())
 }
@@ -181,7 +181,7 @@ pub fn load_indexed_pack_version(
         file.changelog = require_string(changelog, "Value")?.to_string();
     }
 
-    if let Some(dependencies) = obj["dependencies"].as_array() {
+    if let Some(dependencies) = get_value(obj, "dependencies").as_array() {
         for d in dependencies {
             let dep = d.as_object().cloned().unwrap_or_default();
             let dep_type = require_string(require_in_object(&dep, "dependency_type", "__placeholder__")?, "Value")?;
@@ -193,9 +193,9 @@ pub fn load_indexed_pack_version(
                 _ => ely_modindex::DependencyType::Unknown,
             };
             file.dependencies.push(ely_modindex::Dependency {
-                addon_id: dep["project_id"].as_str().unwrap_or("").to_string(),
+                addon_id: get_str(&dep, "project_id").to_string(),
                 dep_type,
-                version: dep["version_id"].as_str().unwrap_or("").to_string(),
+                version: get_str(&dep, "version_id").to_string(),
             });
         }
     }

@@ -13,16 +13,17 @@ use ely_json::{
 use serde_json::{Map, Value};
 
 /// Mirrors `enum class DownloadType`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum DownloadType {
     Server,
     Browser,
     Direct,
+    #[default]
     Unknown,
 }
 
 /// Mirrors `enum class ModType` — note the "depandency" typo alias.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ModType {
     Root,
     Forge,
@@ -43,6 +44,7 @@ pub enum ModType {
     TexturePackExtract,
     ResourcePackExtract,
     Millenaire,
+    #[default]
     Unknown,
 }
 
