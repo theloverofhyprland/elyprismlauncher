@@ -1,2 +1,6 @@
 *.pem -crlf
 **/testdata/** -text -diff
+
+# Linguist: keep our Rust ports visible, generated files out of stats
+rust/** linguist-detectable=true
+**/Cargo.lock linguist-generated=true
