@@ -12,9 +12,11 @@ testable and buildable without Qt.
 - **Phase 2 complete** — batch run: 93 test binaries, 266 passed, 0 failed.
   Last crate: `ensuremetadata` (EnsureMetadataTask response handling;
   hashing/NetJob/update-task machinery stays in C++)
-- Next: Phase 3 (UI) — blocked on the cxx-qt toolchain: `rust/shaderpackmodel`
-  does not compile with crates.io cxx 1.0.206 (`include!` in bridge macros);
-  hypothesis `cxx = "=1.0.176"` + cxx-qt workspace lock — untested
+- Next: Phase 3 (UI) — cxx-qt toolchain RESOLVED: pinning
+  `cxx = "=1.0.176"` (the cxx-qt v0.10.0 workspace lock; crates.io
+  1.0.206 rejects `include!` in bridge foreign blocks) plus
+  `use cxx_qt::CxxQtType` makes `rust/shaderpackmodel` compile and build
+  fully (C++ generation + Qt6 link) in WSL Debian
 - Notable preserved quirks this round: MD4 RFC-1320 printed vectors are
   typos (verified against OpenSSL); CF murmur2 filters tab/LF/CR/space;
   `registerOverride` forbids same-id duplicates so wrapped settings live in
