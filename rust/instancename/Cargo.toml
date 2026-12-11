@@ -1,0 +1,9 @@
+[package]
+name = "ely_instancename"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+description = "Rust port of InstanceName from launcher/InstanceTask.h/.cpp"
+
+[lib]
+name = "ely_instancename"

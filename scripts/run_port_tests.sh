@@ -1,11 +1,15 @@
 #!/bin/bash
-# Runs cargo tests for all ported crates under /root/rust, logging results.
+# Runs cargo tests for every crate under /root/rust, refreshing copies from
+# the project first. Run inside WSL Debian:
+#   bash /mnt/c/Users/liden/projects/tetssts/elyprismlauncher/scripts/run_port_tests.sh
 export PATH="/root/.cargo/bin:/usr/local/bin:/usr/bin:/bin"
-cd /root || exit 1
+SRC="/mnt/c/Users/liden/projects/tetssts/elyprismlauncher/rust"
 : > /root/t10.log
-for crate in version commandline exponentialseries instancecopyprefs stringutils javainstall asserthelpers filters postlaunchcommand parseutils; do
+for dir in "$SRC"/*/; do
+  crate=$(basename "$dir")
+  case "$crate" in target|time|shaderpackmodel) continue;; esac
   rm -rf "/root/$crate"
-  cp -r "/mnt/c/Users/liden/projects/tetssts/elyprismlauncher/rust/$crate" "/root/$crate"
+  cp -r "$dir" "/root/$crate"
   echo "== $crate ==" >> /root/t10.log
   cd "/root/$crate" || continue
   cargo test >> /root/t10.log 2>&1
