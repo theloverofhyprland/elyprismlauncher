@@ -212,7 +212,8 @@ pub fn parse_version_list_internal(obj: &Map<String, Value>) -> JsonResult<Parse
 /// Minimal ISO-ish `YYYY-MM-DDTHH:MM:SS[.frac][Z]` → epoch seconds, matching
 /// what `QDateTime::fromString(..., Qt::ISODate)` accepts for meta files.
 /// Days-from-civil algorithm (Howard Hinnant), no external crates.
-fn parse_iso_epoch(s: &str) -> Option<i64> {
+/// Public: reused by the Mojang version format port (releaseTime parsing).
+pub fn parse_iso_epoch(s: &str) -> Option<i64> {
     let s = s.trim_end_matches('Z');
     let main = s.split(['.', '+']).next()?;
     let mut parts = main.splitn(2, 'T');
