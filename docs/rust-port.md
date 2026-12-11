@@ -7,8 +7,10 @@ testable and buildable without Qt.
 ## Status snapshot (auto-derive: crates count × coverage)
 
 - C++ sources (excl. `libraries/`): **833 files, ~121k lines**
-- Ported files: see the log below (currently ~34 of 833, ~4%)
+- Ported files: ~50 of 833 (~6%); crates in `rust/`: 29
 - Test suite: `scripts/run_port_tests.sh` (runs all `rust/` crates in WSL Debian)
+- Note: recent Phase 2 crates (modindex, modrinth, flame, atlauncher,
+  check_update) are written without test runs yet — batch testing pending
 
 ## Phases
 
