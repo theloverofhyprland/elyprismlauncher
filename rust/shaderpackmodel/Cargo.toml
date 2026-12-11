@@ -1,0 +1,13 @@
+[package]
+name = "ely_shaderpackmodel"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+description = "Rust port of launcher/ui/pages/modplatform/ShaderPackModel.h (cxx-qt)"
+
+[dependencies]
+cxx-qt = "0.10"
+cxx-qt-lib = "0.10"
+
+[build-dependencies]
+cxx-qt-build = "0.10"

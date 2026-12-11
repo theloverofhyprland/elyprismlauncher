@@ -1,0 +1,9 @@
+[package]
+name = "ely_texturepackpage"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+description = "Rust port of launcher/ui/pages/instance/TexturePackPage.h page identity/visibility"
+
+[lib]
+name = "ely_texturepackpage"
