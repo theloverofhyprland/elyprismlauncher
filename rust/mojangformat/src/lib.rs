@@ -354,7 +354,8 @@ pub struct VersionFile {
 }
 
 impl VersionFile {
-    fn add_problem(&mut self, severity: ProblemSeverity, message: String) {
+    /// Mirrors VersionFile::addProblem (pub for the OneSix port).
+    pub fn add_problem(&mut self, severity: ProblemSeverity, message: String) {
         self.problems.push((severity, message));
     }
 }

@@ -1,0 +1,16 @@
+[package]
+name = "ely_onesixformat"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+description = "Rust port of launcher/minecraft/OneSixVersionFormat.cpp (patched version JSON format)"
+
+[dependencies]
+ely_json = { path = "../json" }
+ely_metaformat = { path = "../metaformat" }
+ely_gradlespecifier = { path = "../gradlespecifier" }
+ely_mojangformat = { path = "../mojangformat" }
+serde_json = "1"
+
+[lib]
+name = "ely_onesixformat"
