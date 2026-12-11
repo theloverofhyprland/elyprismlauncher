@@ -1,0 +1,16 @@
+[package]
+name = "ely_hashutils"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+description = "Rust port of launcher/modplatform/helpers/HashUtils.cpp"
+
+[dependencies]
+ely_modindex = { path = "../modindex" }
+sha1 = "0.10"
+sha2 = "0.10"
+md-5 = "0.10"
+hex = "0.4"
+
+[lib]
+name = "ely_hashutils"
