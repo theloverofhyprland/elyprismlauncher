@@ -398,6 +398,23 @@ pub fn cmp_version_type(a: &IndexedVersionType, b: &IndexedVersionType) -> Order
     (*a as u8).cmp(&(*b as u8))
 }
 
+
+/// Mirrors `enum class ResourceType` (modplatform/ResourceType.h).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ResourceType {
+    Mod,
+    ResourcePack,
+    ShaderPack,
+    Modpack,
+    DataPack,
+    World,
+    Screenshots,
+    TexturePack,
+    Unknown,
+}
+
+/// Ordering helper mirroring `IndexedVersionType::operator<=>` semantics for
+/// sorting version lists by type.
 #[cfg(test)]
 mod tests {
     use super::*;

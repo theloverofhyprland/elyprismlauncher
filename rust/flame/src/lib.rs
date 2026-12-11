@@ -200,3 +200,66 @@ pub fn load_indexed_pack_version(
 // keep types imported for parity with the C++ header surface
 #[allow(unused)]
 fn _t(_e: ExtraPackData, _l: ModLoaderTypes) {}
+
+// ---------------------------------------------------------------------------
+// PackManifest.h data model (Flame::File / Flame::Manifest)
+// ---------------------------------------------------------------------------
+
+/// Mirrors `struct Flame::File`.
+#[derive(Debug, Clone)]
+pub struct File {
+    pub project_id: i64,
+    pub file_id: i64,
+    /// NOTE: the opposite to 'optional'
+    pub required: bool,
+    pub pack: ely_modindex::IndexedPack,
+    pub version: ely_modindex::IndexedVersion,
+    // our
+    pub target_folder: String,
+    pub resource_type: ely_modindex::ResourceType,
+}
+
+impl Default for File {
+    fn default() -> Self {
+        Self {
+            project_id: 0,
+            file_id: 0,
+            required: true,
+            pack: Default::default(),
+            version: Default::default(),
+            target_folder: "mods".to_string(),
+            resource_type: ely_modindex::ResourceType::Unknown,
+        }
+    }
+}
+
+/// Mirrors `struct Flame::Modloader`.
+#[derive(Debug, Clone, Default)]
+pub struct Modloader {
+    pub id: String,
+    pub primary: bool,
+}
+
+/// Mirrors `struct Flame::Minecraft`.
+#[derive(Debug, Clone, Default)]
+pub struct Minecraft {
+    pub version: String,
+    pub libraries: String,
+    pub mod_loaders: Vec<Modloader>,
+    pub recommended_ram: i64,
+}
+
+/// Mirrors `struct Flame::Manifest`.
+#[derive(Debug, Clone, Default)]
+pub struct Manifest {
+    pub manifest_type: String,
+    pub manifest_version: i64,
+    pub minecraft: Minecraft,
+    pub name: String,
+    pub version: String,
+    pub author: String,
+    /// File id -> File
+    pub files: std::collections::BTreeMap<i64, File>,
+    pub overrides: String,
+    pub is_loaded: bool,
+}
