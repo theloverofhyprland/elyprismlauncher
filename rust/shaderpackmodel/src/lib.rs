@@ -130,6 +130,7 @@ impl ShaderPackResourceModelRust {
     }
 }
 
+use cxx_qt::CxxQtType;
 use ffi::ShaderPackResourceModel;
 
 impl ShaderPackResourceModel {

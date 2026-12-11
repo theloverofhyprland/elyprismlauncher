@@ -6,9 +6,11 @@ license = "GPL-3.0-only"
 description = "Rust port of ShaderPackModel.h (cxx-qt)"
 
 [dependencies]
+# pinned to the cxx-qt v0.10.0 workspace lock: newer crates.io cxx (>=1.0.2xx)
+# rejects `include!` inside #[cxx_qt::bridge] foreign blocks
 cxx = "=1.0.176"
-cxx-qt = "0.10"
-cxx-qt-lib = { version = "0.10", features = ["full"] }
+cxx-qt = "=0.10.0"
+cxx-qt-lib = { version = "=0.10.0", features = ["full"] }
 
 [build-dependencies]
-cxx-qt-build = "0.10"
+cxx-qt-build = "=0.10.0"
