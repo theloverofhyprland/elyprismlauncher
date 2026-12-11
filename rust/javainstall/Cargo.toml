@@ -1,0 +1,12 @@
+[package]
+name = "ely_javainstall"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+description = "Rust port of launcher/java/JavaInstall.cpp ordering"
+
+[lib]
+name = "ely_javainstall"
+
+[dependencies]
+ely_stringutils = { path = "../stringutils" }
