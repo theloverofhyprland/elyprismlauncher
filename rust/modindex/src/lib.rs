@@ -18,6 +18,7 @@ use std::cmp::Ordering;
 /// Mirrors `enum class ModLoaderType` (bit flags).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ModLoaderType {
+    None = 0,
     NeoForge = 1,
     Forge = 2,
     Cauldron = 4,
@@ -202,9 +203,33 @@ pub mod provider_capabilities {
     }
 }
 
+/// Mirrors `static_cast<ModLoaderType>(bits)` for single-loader bitmasks.
+pub fn mod_loader_type_from_bits(bits: u16) -> Option<ModLoaderType> {
+    const LIST: [ModLoaderType; 12] = [
+        ModLoaderType::None,
+        ModLoaderType::NeoForge,
+        ModLoaderType::Forge,
+        ModLoaderType::Cauldron,
+        ModLoaderType::LiteLoader,
+        ModLoaderType::Fabric,
+        ModLoaderType::Quilt,
+        ModLoaderType::DataPack,
+        ModLoaderType::Babric,
+        ModLoaderType::Bta,
+        ModLoaderType::LegacyFabric,
+        ModLoaderType::Ornithe,
+    ];
+    // Rift = 1 << 11 handled here to keep the array simple
+    if bits == ModLoaderType::Rift as u16 {
+        return Some(ModLoaderType::Rift);
+    }
+    LIST.iter().copied().find(|t| *t as u16 == bits)
+}
+
 /// Mirrors `getModLoaderAsString` — the DataPack loader has no string.
 pub fn get_mod_loader_as_string(t: ModLoaderType) -> &'static str {
     match t {
+        ModLoaderType::None => "", // C++ default: ""
         ModLoaderType::NeoForge => "neoforge",
         ModLoaderType::Forge => "forge",
         ModLoaderType::Cauldron => "cauldron",
