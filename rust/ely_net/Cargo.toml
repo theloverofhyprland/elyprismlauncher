@@ -1,0 +1,38 @@
+[package]
+name = "ely_net"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+description = "Rust port of launcher/net/ - Network layer (Phase 1: pure Rust)"
+
+[features]
+default = []
+cxx-qt = ["dep:cxx-qt", "dep:cxx-qt-lib", "dep:cxx"]
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "1.0"
+chrono = { version = "0.4", features = ["serde"] }
+uuid = { version = "1.0", features = ["serde", "v4"] }
+url = "2.5"
+reqwest = { version = "0.12", features = ["json", "stream", "cookies", "gzip", "rustls-tls"] }
+tokio = { version = "1.0", features = ["fs", "time", "sync"] }
+bytes = "1.0"
+futures = "0.3"
+tracing = "0.1"
+parking_lot = "0.12"
+sha2 = "0.10"
+xxhash-rust = { version = "0.8", features = ["xxh3"] }
+
+# Phase 3: cxx-qt (optional)
+cxx = { version = "=1.0.176", optional = true }
+cxx-qt = { version = "=0.10.0", optional = true }
+cxx-qt-lib = { version = "=0.10.0", features = ["full"], optional = true }
+
+[build-dependencies]
+cxx-qt-build = { version = "=0.10.0", optional = true }
+
+[dev-dependencies]
+tempfile = "3.0"
+mockito = "1.0"

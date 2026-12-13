@@ -1,0 +1,35 @@
+[package]
+name = "ely_minecraft_launch"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+description = "Rust port of launcher/minecraft/launch/ - Minecraft launch steps (Phase 1: pure Rust)"
+
+[features]
+default = []
+cxx-qt = ["dep:cxx-qt", "dep:cxx-qt-lib", "dep:cxx"]
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "1.0"
+chrono = { version = "0.4", features = ["serde"] }
+uuid = { version = "1.0", features = ["serde", "v4"] }
+tokio = { version = "1.0", features = ["fs", "time", "sync"] }
+async-trait = "0.1"
+parking_lot = "0.12"
+tracing = "0.1"
+url = "2.5"
+ely_net = { path = "../ely_net" }
+ely_launcher_core = { path = "../launcher_core" }
+
+# Phase 3: cxx-qt (optional)
+cxx = { version = "=1.0.176", optional = true }
+cxx-qt = { version = "=0.10.0", optional = true }
+cxx-qt-lib = { version = "=0.10.0", features = ["full"], optional = true }
+
+[build-dependencies]
+cxx-qt-build = { version = "=0.10.0", optional = true }
+
+[dev-dependencies]
+tempfile = "3.0"

@@ -1,0 +1,42 @@
+// SPDX-FileCopyrightText: 2024
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! cxx-qt bridge modules for mod platform pages in `launcher/ui/pages/modplatform/`.
+
+pub mod mod_page;
+pub mod shader_pack_page;
+pub mod texture_pack_page;
+pub mod resource_pack_page;
+pub mod data_pack_page;
+pub mod resource_page;
+pub mod mod_model;
+pub mod resource_model;
+pub mod shader_pack_model;
+pub mod texture_pack_model;
+pub mod resource_pack_model;
+pub mod data_pack_model;
+pub mod import_page;
+pub mod custom_page;
+pub mod optional_mod_dialog;
+pub mod modrinth_page;
+pub mod modrinth_model;
+pub mod modrinth_resource_pages;
+pub mod technic_page;
+pub mod technic_model;
+pub mod technic_data;
+pub mod flame_page;
+pub mod flame_model;
+pub mod flame_resource_pages;
+pub mod flame_resource_models;
+pub mod ftb_page;
+pub mod ftb_list_model;
+pub mod ftb_filter_model;
+pub mod atlauncher_page;
+pub mod atlauncher_model;
+pub mod atlauncher_filter_model;
+pub mod atlauncher_optional_mod_dialog;
+pub mod atlauncher_user_interaction_support;
+pub mod legacy_ftb_page;
+pub mod legacy_ftb_list_model;
+pub mod import_ftb_page;
+pub mod import_ftb_list_model;
