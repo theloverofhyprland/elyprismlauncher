@@ -95,7 +95,7 @@ meta/-энтити и JSON-форматы, парсеры версий minecraft
 Итог фазы: полный прогон — 93 тест-бинаря, 266 passed, 0 failed.
 Не портирован сознательно: NetJob/task-машина (остаётся в C++).
 
-## Фаза 3 — UI (в процессе; разблокирована)
+## Фаза 3 — UI: cxx-qt бриджи (в процессе; разблокирована)
 
 `ui/` — ~40% файлов, QtWidgets. Стратегия: cxx-qt бриджи — Qt-виджеты
 остаются в C++, логика уезжает в Rust (инкрементально).
@@ -112,14 +112,35 @@ meta/-энтити и JSON-форматы, парсеры версий minecraft
 
 Портировано:
 - `rust/shaderpackmodel` ← `ui/pages/modplatform/ShaderPackModel.h`
+- `rust/authsteps` ← `launcher/minecraft/auth/steps/*` (12 файлов, cxx-qt QObject)
+- `rust/launcher_core` — cxx-qt модули для Qt-зависимых классов (см. ниже)
 
 Дальше по приоритету: модели без виджетов (можно без cxx-qt), затем
 страницы/диалоги.
 
-## Фаза 4 — сборка (не начата)
+## Фаза 4 — Интеграция и Corrosion (не начата)
 
-Подключение Rust-крейтов в CMake-сборку по одному через Corrosion;
-замена C++ классов на Rust-реализации за seam'ами.
+Подключение Rust-крейтов в CMake-сборку через Corrosion:
+- Настройка Corrosion в корневом CMakeLists.txt
+- Генерация C++ заголовков из cxx-qt бриджей (cxx-qt-build)
+- Линковка Rust крейтов как библиотек в CMake targets
+- Замена C++ классов на Rust-реализации за seam'ами (NetworkProvider, Fs, Env)
+- Построение dependency graph: rust/* → CMake targets
+- CI: cargo build + cmake build в одном пайплайне
+
+Ключевые цели:
+1. `ely_shaderpackmodel` → CMake target `ely_shaderpackmodel`
+2. `ely_authsteps` → CMake target `ely_authsteps`
+3. `ely_launcher_core` → CMake target `ely_launcher_core`
+4. Существующие крейты (`ely_json`, `ely_filesystem`, `ely_version`, `ely_time`, etc.)
+
+## Фаза 5 — Полная замена и очистка (не начата)
+
+Постепенная замена оставшихся C++ файлов на Rust-имплементации:
+- Удаление портированных .cpp/.h файлов из CMake
+- Переключение C++ кода на вызовы через cxx-qt/Corrosion бриджи
+- Миграция NetJob/task-машины на Rust (async/tokio)
+- Полный прогон тестов: 266+ unit + integration tests
 
 ---
 

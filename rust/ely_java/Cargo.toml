@@ -1,0 +1,23 @@
+[package]
+name = "ely_java"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+description = "Rust port of launcher/java/ - Java detection and management (Phase 1: pure Rust)"
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "1.0"
+chrono = { version = "0.4", features = ["serde"] }
+uuid = { version = "1.0", features = ["serde", "v4"] }
+tokio = { version = "1.0", features = ["fs", "process"] }
+parking_lot = "0.12"
+tracing = "0.1"
+which = "5.0"
+dirs = "5.0"
+ely_version = { path = "../version" }
+ely_launcher_core = { path = "../launcher_core" }
+
+[dev-dependencies]
+tempfile = "3.0"
